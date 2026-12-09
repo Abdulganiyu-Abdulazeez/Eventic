@@ -1,0 +1,1212 @@
+import fs from "node:fs/promises";
+import path from "node:path";
+import crypto from "node:crypto";
+import { createSeedDatabase, type SeedDatabaseShape } from "./seed-data";
+import { normalizeHex } from "./theme-engine";
+import {
+  generateVerificationCode,
+  hashPassword,
+  verifyPassword,
+} from "./session";
+import { isSupabaseDatabaseConfigured } from "./supabase/admin";
+import {
+  sbAddOutfitItem,
+  sbAddRsvp,
+  sbAddWishlistGift,
+  sbCreateCashGift,
+  sbCreateEvent,
+  sbCreateGiftPledge,
+  sbCreateHost,
+  sbCreateOutfitOrder,
+  sbDeleteEventBySlug,
+  sbDeleteHost,
+  sbDeleteOutfitItem,
+  sbDeleteWishlistGift,
+  sbGetEventBySlug,
+  sbGetPlatformSettings,
+  sbListEvents,
+  sbListHosts,
+  sbMarkReferencePaid,
+  sbToggleRsvpCheckIn,
+  sbUpdateEvent,
+  sbUpdateHost,
+  sbUpdatePlatformSettings,
+} from "./supabase/repository";
+import type {
+  CashGift,
+  EventRecord,
+  FullEventBundle,
+  GiftItem,
+  GiftPledge,
+  HostAccount,
+  HostSignupStatus,
+  OutfitItem,
+  OutfitOrder,
+  PlatformSettings,
+  RsvpRecord,
+  ScheduleItem,
+  SessionUser,
+  UserAccount,
+} from "./types";
+
+const LOCAL_DB_PATH = path.join(process.cwd(), ".eventic-local-db.json");
+
+function hydrateDatabase(raw: Partial<SeedDatabaseShape>): SeedDatabaseShape {
+  const seed = createSeedDatabase();
+  const events =
+    Array.isArray(raw.events) && raw.events.length > 0
+      ? raw.events.map((b) => ({
+          ...b,
+          event: {
+            ...b.event,
+            primaryColor: normalizeHex(
+              b.event.primaryColor || b.event.colorSwatches?.[0]?.hex,
+              "#AF390A"
+            ),
+            secondaryColor: normalizeHex(
+              b.event.secondaryColor || b.event.colorSwatches?.[1]?.hex,
+              "#C8A044"
+            ),
+          },
+        }))
+      : seed.events;
+
+  const hosts = Array.isArray(raw.hosts) ? raw.hosts : seed.hosts;
+  const users =
+    Array.isArray(raw.users) && raw.users.length > 0 ? raw.users : seed.users;
+  const settings: PlatformSettings = {
+    ...seed.settings,
+    ...(raw.settings || {}),
+  };
+
+  return { events, hosts, users, settings };
+}
+
+async function readLocalDb(): Promise<SeedDatabaseShape> {
+  try {
+    const raw = await fs.readFile(LOCAL_DB_PATH, "utf8");
+    const parsed = JSON.parse(raw) as Partial<SeedDatabaseShape>;
+    return hydrateDatabase(parsed);
+  } catch {
+    const seeded = createSeedDatabase();
+    await writeLocalDb(seeded);
+    return seeded;
+  }
+}
+
+async function writeLocalDb(db: SeedDatabaseShape): Promise<void> {
+  await fs.writeFile(LOCAL_DB_PATH, JSON.stringify(db, null, 2), "utf8");
+}
+
+function makeId(prefix: string): string {
+  return `${prefix}-${crypto.randomBytes(6).toString("hex")}`;
+}
+
+export function slugifyEvent(input: string): string {
+  return (
+    input
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 48) || `event-${crypto.randomBytes(3).toString("hex")}`
+  );
+}
+
+export function generateAccessCode(slug: string): string {
+  const prefix =
+    slug.replace(/[^a-z0-9]/gi, "").slice(0, 3).toUpperCase() || "EVT";
+  const num = crypto.randomInt(1000, 9999);
+  return `${prefix}-${num}`;
+}
+
+// ============================================================
+// USER ACCOUNTS (EMAIL + PASSWORD VERIFICATION & GOOGLE AUTH)
+// ============================================================
+export async function registerEmailUser(input: {
+  fullName: string;
+  email: string;
+  phone?: string;
+  password: string;
+}): Promise<{ user: UserAccount; verificationCode: string }> {
+  const db = await readLocalDb();
+  const normalizedEmail = input.email.trim().toLowerCase();
+  const existing = db.users.find(
+    (u) => u.email.toLowerCase() === normalizedEmail
+  );
+
+  if (existing && existing.emailVerified) {
+    throw new Error("An account with this email already exists. Please sign in.");
+  }
+
+  const code = generateVerificationCode();
+
+  if (existing) {
+    existing.fullName = input.fullName.trim();
+    existing.phone = input.phone?.trim() || existing.phone;
+    existing.passwordHash = hashPassword(input.password);
+    existing.verificationCode = code;
+    await writeLocalDb(db);
+    return { user: existing, verificationCode: code };
+  }
+
+  const newUser: UserAccount = {
+    id: makeId("user"),
+    fullName: input.fullName.trim(),
+    email: normalizedEmail,
+    phone: input.phone?.trim(),
+    passwordHash: hashPassword(input.password),
+    authProvider: "email",
+    emailVerified: false,
+    verificationCode: code,
+    role: "host",
+    createdAt: new Date().toISOString(),
+  };
+
+  db.users.unshift(newUser);
+  // Also record in host signups table so admin can track every host signup
+  if (!db.hosts.some((h) => h.email.toLowerCase() === normalizedEmail)) {
+    db.hosts.unshift({
+      id: newUser.id,
+      fullName: newUser.fullName,
+      email: normalizedEmail,
+      phone: newUser.phone || "—",
+      city: "Lagos",
+      plannedEventType: "wedding",
+      planTier: "royal",
+      status: db.settings.requireHostApproval ? "pending" : "approved",
+      authProvider: "email",
+      emailVerified: false,
+      notes: "Signed up with email & password",
+      createdAt: newUser.createdAt,
+    });
+  }
+
+  await writeLocalDb(db);
+  return { user: newUser, verificationCode: code };
+}
+
+export async function verifyEmailUserCode(
+  email: string,
+  code: string
+): Promise<SessionUser | null> {
+  const db = await readLocalDb();
+  const normalizedEmail = email.trim().toLowerCase();
+  const user = db.users.find(
+    (u) => u.email.toLowerCase() === normalizedEmail
+  );
+  if (!user) return null;
+  if (user.verificationCode !== code.trim()) return null;
+
+  user.emailVerified = true;
+  user.verificationCode = undefined;
+
+  const host = db.hosts.find((h) => h.email.toLowerCase() === normalizedEmail);
+  if (host) {
+    host.emailVerified = true;
+  }
+
+  await writeLocalDb(db);
+  return {
+    userId: user.id,
+    email: user.email,
+    fullName: user.fullName,
+    role: user.role,
+    emailVerified: true,
+    authProvider: user.authProvider,
+  };
+}
+
+export async function authenticateEmailUser(
+  email: string,
+  password: string
+): Promise<
+  | { status: "ok"; session: SessionUser }
+  | { status: "unverified"; email: string; verificationCode: string }
+  | { status: "invalid" }
+> {
+  const db = await readLocalDb();
+  const normalizedEmail = email.trim().toLowerCase();
+  const user = db.users.find(
+    (u) => u.email.toLowerCase() === normalizedEmail
+  );
+  if (!user || !user.passwordHash) return { status: "invalid" };
+
+  if (!verifyPassword(password, user.passwordHash)) {
+    return { status: "invalid" };
+  }
+
+  if (!user.emailVerified) {
+    const freshCode = user.verificationCode || generateVerificationCode();
+    user.verificationCode = freshCode;
+    await writeLocalDb(db);
+    return { status: "unverified", email: user.email, verificationCode: freshCode };
+  }
+
+  return {
+    status: "ok",
+    session: {
+      userId: user.id,
+      email: user.email,
+      fullName: user.fullName,
+      role: user.role,
+      emailVerified: true,
+      authProvider: user.authProvider,
+    },
+  };
+}
+
+export async function signInOrCreateGoogleUser(input: {
+  email: string;
+  fullName: string;
+}): Promise<SessionUser> {
+  const db = await readLocalDb();
+  const normalizedEmail = input.email.trim().toLowerCase();
+  let user = db.users.find((u) => u.email.toLowerCase() === normalizedEmail);
+
+  if (!user) {
+    user = {
+      id: makeId("user"),
+      fullName: input.fullName.trim() || normalizedEmail.split("@")[0],
+      email: normalizedEmail,
+      authProvider: "google",
+      emailVerified: true,
+      role: "host",
+      createdAt: new Date().toISOString(),
+    };
+    db.users.unshift(user);
+
+    if (!db.hosts.some((h) => h.email.toLowerCase() === normalizedEmail)) {
+      db.hosts.unshift({
+        id: user.id,
+        fullName: user.fullName,
+        email: normalizedEmail,
+        phone: "—",
+        city: "Lagos",
+        plannedEventType: "wedding",
+        planTier: "royal",
+        status: db.settings.requireHostApproval ? "pending" : "approved",
+        authProvider: "google",
+        emailVerified: true,
+        notes: "Signed up with Google",
+        createdAt: user.createdAt,
+      });
+    }
+    await writeLocalDb(db);
+  }
+
+  return {
+    userId: user.id,
+    email: user.email,
+    fullName: user.fullName,
+    role: user.role,
+    emailVerified: true,
+    authProvider: "google",
+  };
+}
+
+export async function listEventsForSession(
+  session: SessionUser
+): Promise<FullEventBundle[]> {
+  const all = await listEvents();
+  if (session.role === "admin") {
+    return all;
+  }
+  return all.filter(
+    (b) => !b.event.isDemo && b.event.hostId === session.userId
+  );
+}
+
+// ============================================================
+// PLATFORM SETTINGS & HOST SIGNUPS (ADMIN)
+// ============================================================
+export async function getPlatformSettings(): Promise<PlatformSettings> {
+  if (isSupabaseDatabaseConfigured()) {
+    const remote = await sbGetPlatformSettings();
+    if (remote) return remote;
+  }
+  const db = await readLocalDb();
+  return db.settings;
+}
+
+function stripUndefined<T extends Record<string, unknown>>(obj: T): Partial<T> {
+  return Object.fromEntries(
+    Object.entries(obj).filter(([, value]) => value !== undefined)
+  ) as Partial<T>;
+}
+
+export async function updatePlatformSettings(
+  patch: Partial<PlatformSettings>
+): Promise<PlatformSettings> {
+  const cleanPatch = stripUndefined(patch);
+  if (isSupabaseDatabaseConfigured()) {
+    const remote = await sbUpdatePlatformSettings(cleanPatch);
+    if (remote) return remote;
+  }
+  const db = await readLocalDb();
+  db.settings = {
+    ...db.settings,
+    ...cleanPatch,
+    defaultPrimaryColor: normalizeHex(
+      cleanPatch.defaultPrimaryColor ?? db.settings.defaultPrimaryColor,
+      "#AF390A"
+    ),
+    defaultSecondaryColor: normalizeHex(
+      cleanPatch.defaultSecondaryColor ?? db.settings.defaultSecondaryColor,
+      "#C8A044"
+    ),
+    updatedAt: new Date().toISOString(),
+  };
+  await writeLocalDb(db);
+  return db.settings;
+}
+
+export async function listHostAccounts(): Promise<HostAccount[]> {
+  if (isSupabaseDatabaseConfigured()) {
+    const remote = await sbListHosts();
+    if (remote) return remote;
+  }
+  const db = await readLocalDb();
+  return db.hosts;
+}
+
+export async function createHostAccount(input: {
+  fullName: string;
+  email: string;
+  phone: string;
+  city?: string;
+  plannedEventType?: EventRecord["eventType"];
+  planTier?: EventRecord["planTier"];
+  status?: HostSignupStatus;
+  notes?: string;
+}): Promise<HostAccount> {
+  if (isSupabaseDatabaseConfigured()) {
+    const remote = await sbCreateHost(input);
+    if (remote) return remote;
+  }
+  const db = await readLocalDb();
+  const normalizedEmail = input.email.trim().toLowerCase();
+  const existing = db.hosts.find(
+    (h) => h.email.toLowerCase() === normalizedEmail
+  );
+  if (existing) {
+    existing.fullName = input.fullName.trim() || existing.fullName;
+    existing.phone = input.phone.trim() || existing.phone;
+    if (input.city) existing.city = input.city.trim();
+    if (input.planTier) existing.planTier = input.planTier;
+    if (input.status) existing.status = input.status;
+    await writeLocalDb(db);
+    return existing;
+  }
+
+  const host: HostAccount = {
+    id: makeId("host"),
+    fullName: input.fullName.trim(),
+    email: normalizedEmail,
+    phone: input.phone.trim() || "—",
+    city: input.city?.trim() || "Lagos",
+    plannedEventType: input.plannedEventType || "wedding",
+    planTier: input.planTier || "royal",
+    status:
+      input.status ||
+      (db.settings.requireHostApproval ? "pending" : "approved"),
+    notes: input.notes?.trim(),
+    createdAt: new Date().toISOString(),
+  };
+
+  db.hosts.unshift(host);
+  await writeLocalDb(db);
+  return host;
+}
+
+export async function updateHostAccount(
+  hostId: string,
+  patch: Partial<Pick<HostAccount, "status" | "planTier" | "notes" | "fullName" | "phone" | "city">>
+): Promise<HostAccount | null> {
+  const cleanPatch = stripUndefined(patch);
+  if (isSupabaseDatabaseConfigured()) {
+    const remote = await sbUpdateHost(hostId, cleanPatch);
+    if (remote) return remote;
+  }
+  const db = await readLocalDb();
+  const host = db.hosts.find((h) => h.id === hostId);
+  if (!host) return null;
+
+  Object.assign(host, cleanPatch);
+  await writeLocalDb(db);
+  return host;
+}
+
+export async function deleteHostAccount(hostId: string): Promise<boolean> {
+  if (isSupabaseDatabaseConfigured()) {
+    const remote = await sbDeleteHost(hostId);
+    if (remote !== null) return remote;
+  }
+  const db = await readLocalDb();
+  const before = db.hosts.length;
+  db.hosts = db.hosts.filter((h) => h.id !== hostId);
+  if (db.hosts.length === before) return false;
+  await writeLocalDb(db);
+  return true;
+}
+
+export async function deleteEventBySlug(slug: string): Promise<boolean> {
+  if (isSupabaseDatabaseConfigured()) {
+    const remote = await sbDeleteEventBySlug(slug);
+    if (remote !== null) return remote;
+  }
+  const db = await readLocalDb();
+  const before = db.events.length;
+  db.events = db.events.filter(
+    (b) => b.event.slug.toLowerCase() !== slug.toLowerCase()
+  );
+  if (db.events.length === before) return false;
+  await writeLocalDb(db);
+  return true;
+}
+
+// ============================================================
+// EVENTS
+// ============================================================
+export async function listEvents(): Promise<FullEventBundle[]> {
+  if (isSupabaseDatabaseConfigured()) {
+    const remote = await sbListEvents();
+    if (remote) return remote;
+  }
+  const db = await readLocalDb();
+  return db.events;
+}
+
+export async function getEventBySlug(
+  slug: string
+): Promise<FullEventBundle | null> {
+  if (isSupabaseDatabaseConfigured()) {
+    const remote = await sbGetEventBySlug(slug);
+    if (remote) return remote;
+  }
+  const db = await readLocalDb();
+  return (
+    db.events.find((b) => b.event.slug.toLowerCase() === slug.toLowerCase()) ??
+    null
+  );
+}
+
+export async function createEvent(input: {
+  title: string;
+  subtitle?: string;
+  celebrantNames: string;
+  eventType: EventRecord["eventType"];
+  slug?: string;
+  hashtag?: string;
+  eventDate: string;
+  eventEndTime?: string;
+  city: string;
+  venueName: string;
+  venueAddress: string;
+  mapUrl?: string;
+  publicTransportDirections?: string;
+  dressCodeNote?: string;
+  primaryColor?: string;
+  secondaryColor?: string;
+  primaryColorName?: string;
+  secondaryColorName?: string;
+  planTier: EventRecord["planTier"];
+  guestCapacity?: number;
+  hostId?: string;
+  hostEmail?: string;
+  hostPhone?: string;
+  bankDetails?: EventRecord["bankDetails"];
+  contacts?: EventRecord["contacts"];
+  paystackReference?: string;
+}): Promise<FullEventBundle> {
+  const db = await readLocalDb();
+  let candidateSlug = slugifyEvent(input.slug || input.title);
+  if (db.events.some((b) => b.event.slug === candidateSlug)) {
+    candidateSlug = `${candidateSlug}-${crypto.randomBytes(2).toString("hex")}`;
+  }
+
+  let resolvedHostId = input.hostId || "host-amara";
+  if (input.hostEmail?.trim()) {
+    const emailLower = input.hostEmail.trim().toLowerCase();
+    let host = db.hosts.find((h) => h.email.toLowerCase() === emailLower);
+    if (!host) {
+      host = {
+        id: makeId("host"),
+        fullName: input.celebrantNames.trim(),
+        email: emailLower,
+        phone: input.hostPhone?.trim() || "—",
+        city: input.city.trim(),
+        plannedEventType: input.eventType,
+        planTier: input.planTier,
+        status: db.settings.requireHostApproval ? "pending" : "approved",
+        notes: input.paystackReference
+          ? `Paid via Paystack (${input.paystackReference})`
+          : "Created via checkout",
+        createdAt: new Date().toISOString(),
+      };
+      db.hosts.unshift(host);
+    }
+    resolvedHostId = host.id;
+  }
+
+  const primaryColor = normalizeHex(
+    input.primaryColor,
+    db.settings.defaultPrimaryColor
+  );
+  const secondaryColor = normalizeHex(
+    input.secondaryColor,
+    db.settings.defaultSecondaryColor
+  );
+
+  const eventId = makeId("ev");
+  const hashtagClean =
+    input.hashtag?.trim() ||
+    `#${candidateSlug.replace(/-/g, "").toUpperCase().slice(0, 12)}`;
+
+  const newEvent: EventRecord = {
+    id: eventId,
+    hostId: resolvedHostId,
+    slug: candidateSlug,
+    hashtag: hashtagClean.startsWith("#") ? hashtagClean : `#${hashtagClean}`,
+    eventType: input.eventType,
+    title: input.title.trim(),
+    subtitle:
+      input.subtitle?.trim() ||
+      (input.eventType === "wedding"
+        ? "Wedding Ceremony & Reception"
+        : input.eventType === "birthday"
+        ? "Birthday Celebration"
+        : "Celebration"),
+    celebrantNames: input.celebrantNames.trim(),
+    tagline: input.city.trim(),
+    heroImageUrl:
+      input.eventType === "birthday"
+        ? "https://images.unsplash.com/photo-1530103862676-de8c9debad1d?auto=format&fit=crop&w=1600&q=80"
+        : "https://images.unsplash.com/photo-1519741497674-611481863552?auto=format&fit=crop&w=1600&q=80",
+    venueImageUrl:
+      "https://images.unsplash.com/photo-1519167758481-83f550bb49b3?auto=format&fit=crop&w=1600&q=80",
+    eventDate: input.eventDate,
+    eventEndTime: input.eventEndTime || "6:00 PM",
+    city: input.city.trim(),
+    venueName: input.venueName.trim(),
+    venueAddress: input.venueAddress.trim(),
+    mapUrl:
+      input.mapUrl?.trim() ||
+      `https://maps.google.com/?q=${encodeURIComponent(
+        `${input.venueName} ${input.venueAddress} ${input.city}`
+      )}`,
+    publicTransportDirections:
+      input.publicTransportDirections?.trim() ||
+      "Use the Google Maps link for turn-by-turn directions to the venue.",
+    dressCodeTitle: "Colour Code & Attire",
+    dressCodeNote:
+      input.dressCodeNote?.trim() ||
+      "Wear our event colours or book the official event outfit below.",
+    primaryColor,
+    secondaryColor,
+    colorSwatches: [
+      {
+        label: input.eventType === "wedding" ? "Bride's Family" : "Primary Colour",
+        colorName: input.primaryColorName?.trim() || primaryColor,
+        hex: primaryColor,
+      },
+      {
+        label: input.eventType === "wedding" ? "Groom's Family" : "Second Colour",
+        colorName: input.secondaryColorName?.trim() || secondaryColor,
+        hex: secondaryColor,
+      },
+    ],
+    prayerOrQuote: {
+      eyebrow: "Welcome",
+      text: "Thank you for joining us to mark this day.",
+      source: input.celebrantNames.trim(),
+    },
+    bankDetails: input.bankDetails || {
+      bankName: "GTBank",
+      accountName: input.celebrantNames.trim(),
+      accountNumber: "0123456789",
+    },
+    contacts: input.contacts?.length
+      ? input.contacts
+      : [
+          {
+            side: "Enquiries",
+            name: "Event Coordinator",
+            phone: input.hostPhone?.trim() || "+234 800 000 0000",
+            role: "RSVP & Outfits",
+          },
+        ],
+    rsvpDeadline: input.eventDate.slice(0, 10),
+    guestCapacity:
+      input.guestCapacity || (input.planTier === "celebration" ? 250 : 600),
+    enableWelcomeCurtain: input.eventType === "wedding",
+    enableCustomGifts: true,
+    enableCashGifts: true,
+    enableOutfitBooking: true,
+    planTier: input.planTier,
+    paymentStatus: "paid",
+    isPublished: !db.settings.requireHostApproval,
+    createdAt: new Date().toISOString(),
+  };
+
+  const bundle: FullEventBundle = {
+    event: newEvent,
+    schedule: [
+      {
+        id: makeId("sch"),
+        eventId,
+        timeLabel: "11:00 AM",
+        title: "Guest Arrival & Check-In",
+        description: "Show your RSVP access code at the entrance.",
+        sortOrder: 1,
+      },
+      {
+        id: makeId("sch"),
+        eventId,
+        timeLabel: "12:30 PM",
+        title: "Main Ceremony",
+        description: "Opening remarks, blessings, and ceremony.",
+        sortOrder: 2,
+      },
+      {
+        id: makeId("sch"),
+        eventId,
+        timeLabel: "2:30 PM",
+        title: "Dining & Music",
+        description: "Dinner is served followed by photography and music.",
+        sortOrder: 3,
+      },
+    ],
+    gifts: [],
+    pledges: [],
+    cashGifts: [],
+    outfits: [],
+    outfitOrders: [],
+    rsvps: [],
+  };
+
+  if (isSupabaseDatabaseConfigured()) {
+    const remote = await sbCreateEvent({
+      hostId: newEvent.hostId,
+      slug: newEvent.slug,
+      hashtag: newEvent.hashtag,
+      eventType: newEvent.eventType,
+      title: newEvent.title,
+      subtitle: newEvent.subtitle,
+      celebrantNames: newEvent.celebrantNames,
+      tagline: newEvent.tagline,
+      heroImageUrl: newEvent.heroImageUrl,
+      venueImageUrl: newEvent.venueImageUrl,
+      eventDate: newEvent.eventDate,
+      eventEndTime: newEvent.eventEndTime,
+      city: newEvent.city,
+      venueName: newEvent.venueName,
+      venueAddress: newEvent.venueAddress,
+      mapUrl: newEvent.mapUrl,
+      publicTransportDirections: newEvent.publicTransportDirections,
+      dressCodeTitle: newEvent.dressCodeTitle,
+      dressCodeNote: newEvent.dressCodeNote,
+      primaryColor: newEvent.primaryColor,
+      secondaryColor: newEvent.secondaryColor,
+      colorSwatches: newEvent.colorSwatches,
+      prayerOrQuote: newEvent.prayerOrQuote,
+      bankDetails: newEvent.bankDetails,
+      contacts: newEvent.contacts,
+      rsvpDeadline: newEvent.rsvpDeadline,
+      guestCapacity: newEvent.guestCapacity,
+      enableWelcomeCurtain: newEvent.enableWelcomeCurtain,
+      planTier: newEvent.planTier,
+      isPublished: newEvent.isPublished,
+      defaultSchedule: bundle.schedule.map((s) => ({
+        timeLabel: s.timeLabel,
+        title: s.title,
+        description: s.description,
+      })),
+    });
+    if (remote) return remote;
+  }
+
+  db.events.unshift(bundle);
+  await writeLocalDb(db);
+  return bundle;
+}
+
+export async function updateEvent(
+  slug: string,
+  patch: Partial<EventRecord> & { schedule?: ScheduleItem[] }
+): Promise<FullEventBundle | null> {
+  if (isSupabaseDatabaseConfigured()) {
+    const remote = await sbUpdateEvent(slug, stripUndefined(patch));
+    if (remote) return remote;
+  }
+  const db = await readLocalDb();
+  const idx = db.events.findIndex(
+    (b) => b.event.slug.toLowerCase() === slug.toLowerCase()
+  );
+  if (idx === -1) return null;
+
+  const { schedule, ...rawEventPatch } = patch;
+  const eventPatch = stripUndefined(rawEventPatch);
+  const current = db.events[idx].event;
+
+  const nextPrimary = eventPatch.primaryColor
+    ? normalizeHex(eventPatch.primaryColor, current.primaryColor)
+    : current.primaryColor;
+  const nextSecondary = eventPatch.secondaryColor
+    ? normalizeHex(eventPatch.secondaryColor, current.secondaryColor)
+    : current.secondaryColor;
+
+  let nextSwatches = eventPatch.colorSwatches ?? current.colorSwatches;
+  if (
+    !eventPatch.colorSwatches &&
+    (eventPatch.primaryColor || eventPatch.secondaryColor) &&
+    nextSwatches.length >= 2
+  ) {
+    nextSwatches = [
+      { ...nextSwatches[0], hex: nextPrimary },
+      { ...nextSwatches[1], hex: nextSecondary },
+      ...nextSwatches.slice(2),
+    ];
+  }
+
+  db.events[idx].event = {
+    ...current,
+    ...eventPatch,
+    primaryColor: nextPrimary,
+    secondaryColor: nextSecondary,
+    colorSwatches: nextSwatches,
+    id: current.id,
+    slug: current.slug,
+  };
+
+  if (Array.isArray(schedule)) {
+    db.events[idx].schedule = schedule.map((item, i) => ({
+      ...item,
+      id: item.id || makeId("sch"),
+      eventId: current.id,
+      sortOrder: i + 1,
+    }));
+  }
+
+  await writeLocalDb(db);
+  return db.events[idx];
+}
+
+export async function addRsvp(
+  slug: string,
+  input: {
+    guestName: string;
+    guestEmail?: string;
+    guestPhone: string;
+    guestsCount: number;
+    partySide: string;
+    dietaryOrNote?: string;
+  }
+): Promise<RsvpRecord | null> {
+  if (isSupabaseDatabaseConfigured()) {
+    const remote = await sbAddRsvp(slug, {
+      ...input,
+      accessCode: generateAccessCode(slug),
+    });
+    if (remote) return remote;
+  }
+  const db = await readLocalDb();
+  const bundle = db.events.find(
+    (b) => b.event.slug.toLowerCase() === slug.toLowerCase()
+  );
+  if (!bundle) return null;
+
+  const rsvp: RsvpRecord = {
+    id: makeId("rsvp"),
+    eventId: bundle.event.id,
+    guestName: input.guestName.trim(),
+    guestEmail: input.guestEmail?.trim(),
+    guestPhone: input.guestPhone.trim(),
+    guestsCount: Math.max(1, Math.min(10, Number(input.guestsCount) || 1)),
+    partySide: input.partySide.trim() || "General Guest",
+    dietaryOrNote: input.dietaryOrNote?.trim(),
+    accessCode: generateAccessCode(bundle.event.slug),
+    checkedIn: false,
+    createdAt: new Date().toISOString(),
+  };
+
+  bundle.rsvps.unshift(rsvp);
+  await writeLocalDb(db);
+  return rsvp;
+}
+
+export async function toggleRsvpCheckIn(
+  slug: string,
+  rsvpId: string
+): Promise<RsvpRecord | null> {
+  if (isSupabaseDatabaseConfigured()) {
+    const remote = await sbToggleRsvpCheckIn(slug, rsvpId);
+    if (remote) return remote;
+  }
+  const db = await readLocalDb();
+  const bundle = db.events.find(
+    (b) => b.event.slug.toLowerCase() === slug.toLowerCase()
+  );
+  if (!bundle) return null;
+
+  const target = bundle.rsvps.find((r) => r.id === rsvpId);
+  if (!target) return null;
+
+  target.checkedIn = !target.checkedIn;
+  await writeLocalDb(db);
+  return target;
+}
+
+export async function addWishlistGift(
+  slug: string,
+  input: {
+    title: string;
+    description?: string;
+    category?: string;
+    estimatedPriceNgn: number;
+    imageUrl: string;
+    storeUrl?: string;
+    quantityNeeded?: number;
+  }
+): Promise<GiftItem | null> {
+  if (isSupabaseDatabaseConfigured()) {
+    const remote = await sbAddWishlistGift(slug, input);
+    if (remote) return remote;
+  }
+  const db = await readLocalDb();
+  const bundle = db.events.find(
+    (b) => b.event.slug.toLowerCase() === slug.toLowerCase()
+  );
+  if (!bundle) return null;
+
+  const item: GiftItem = {
+    id: makeId("gift"),
+    eventId: bundle.event.id,
+    title: input.title.trim(),
+    description: input.description?.trim() || "",
+    category: input.category?.trim() || "Wishlist",
+    estimatedPriceNgn: Math.max(0, Number(input.estimatedPriceNgn) || 0),
+    imageUrl:
+      input.imageUrl.trim() ||
+      "https://images.unsplash.com/photo-1549465220-1a8b9238cd48?auto=format&fit=crop&w=900&q=80",
+    storeUrl: input.storeUrl?.trim(),
+    quantityNeeded: Math.max(1, Number(input.quantityNeeded) || 1),
+    quantityPledged: 0,
+    isCustomGuestGift: false,
+    sortOrder: bundle.gifts.length + 1,
+    createdAt: new Date().toISOString(),
+  };
+
+  bundle.gifts.push(item);
+  await writeLocalDb(db);
+  return item;
+}
+
+export async function deleteWishlistGift(
+  slug: string,
+  giftId: string
+): Promise<boolean> {
+  if (isSupabaseDatabaseConfigured()) {
+    const remote = await sbDeleteWishlistGift(slug, giftId);
+    if (remote !== null) return remote;
+  }
+  const db = await readLocalDb();
+  const bundle = db.events.find(
+    (b) => b.event.slug.toLowerCase() === slug.toLowerCase()
+  );
+  if (!bundle) return false;
+
+  const before = bundle.gifts.length;
+  bundle.gifts = bundle.gifts.filter((g) => g.id !== giftId);
+  if (bundle.gifts.length === before) return false;
+
+  await writeLocalDb(db);
+  return true;
+}
+
+export async function createGiftPledge(
+  slug: string,
+  input: {
+    giftItemId?: string;
+    pledgeType: "item" | "cash_value" | "custom_item";
+    guestName: string;
+    guestEmail?: string;
+    guestPhone: string;
+    amountNgn?: number;
+    promisedDate?: string;
+    isAnonymous?: boolean;
+    customItemName?: string;
+    customItemImageUrl?: string;
+    note?: string;
+    paymentStatus?: "pledged" | "paid";
+    paystackReference?: string;
+  }
+): Promise<{ pledge: GiftPledge; customGift?: GiftItem } | null> {
+  if (isSupabaseDatabaseConfigured()) {
+    const remote = await sbCreateGiftPledge(slug, input);
+    if (remote) return remote;
+  }
+  const db = await readLocalDb();
+  const bundle = db.events.find(
+    (b) => b.event.slug.toLowerCase() === slug.toLowerCase()
+  );
+  if (!bundle) return null;
+
+  let giftTitle = input.customItemName?.trim() || "Gift";
+  let resolvedGiftId = input.giftItemId;
+  let customGift: GiftItem | undefined;
+
+  if (input.pledgeType === "custom_item") {
+    const newCustom: GiftItem = {
+      id: makeId("gift-custom"),
+      eventId: bundle.event.id,
+      title: input.customItemName?.trim() || "Guest Gift",
+      description: input.note?.trim() || "Added by a guest",
+      category: "Guest Gift",
+      estimatedPriceNgn: Math.max(0, Number(input.amountNgn) || 0),
+      imageUrl:
+        input.customItemImageUrl?.trim() ||
+        "https://images.unsplash.com/photo-1513885535751-8b9238bd345a?auto=format&fit=crop&w=900&q=80",
+      quantityNeeded: 1,
+      quantityPledged: 1,
+      isCustomGuestGift: true,
+      submittedByName: input.isAnonymous
+        ? "Anonymous Guest"
+        : input.guestName.trim(),
+      sortOrder: bundle.gifts.length + 1,
+      createdAt: new Date().toISOString(),
+    };
+    bundle.gifts.unshift(newCustom);
+    resolvedGiftId = newCustom.id;
+    giftTitle = newCustom.title;
+    customGift = newCustom;
+  } else if (input.giftItemId) {
+    const gift = bundle.gifts.find((g) => g.id === input.giftItemId);
+    if (!gift) return null;
+    gift.quantityPledged = Math.min(gift.quantityNeeded, gift.quantityPledged + 1);
+    giftTitle = gift.title;
+  }
+
+  const pledge: GiftPledge = {
+    id: makeId("pl"),
+    eventId: bundle.event.id,
+    giftItemId: resolvedGiftId,
+    giftTitle,
+    pledgeType: input.pledgeType,
+    guestName: input.guestName.trim(),
+    guestEmail: input.guestEmail?.trim(),
+    guestPhone: input.guestPhone.trim(),
+    amountNgn: Math.max(0, Number(input.amountNgn) || 0),
+    promisedDate: input.promisedDate,
+    isAnonymous: Boolean(input.isAnonymous),
+    customItemName: input.customItemName?.trim(),
+    customItemImageUrl: input.customItemImageUrl?.trim(),
+    note: input.note?.trim(),
+    paymentStatus: input.paymentStatus || "pledged",
+    paystackReference: input.paystackReference,
+    createdAt: new Date().toISOString(),
+  };
+
+  bundle.pledges.unshift(pledge);
+  await writeLocalDb(db);
+  return { pledge, customGift };
+}
+
+export async function createCashGift(
+  slug: string,
+  input: {
+    guestName: string;
+    guestEmail: string;
+    guestPhone: string;
+    amountNgn: number;
+    giftMode: "instant_pay" | "pledge";
+    promisedDate?: string;
+    isAnonymous?: boolean;
+    message?: string;
+    paymentStatus?: "pending" | "pledged" | "paid";
+    paystackReference?: string;
+  }
+): Promise<CashGift | null> {
+  if (isSupabaseDatabaseConfigured()) {
+    const remote = await sbCreateCashGift(slug, input);
+    if (remote) return remote;
+  }
+  const db = await readLocalDb();
+  const bundle = db.events.find(
+    (b) => b.event.slug.toLowerCase() === slug.toLowerCase()
+  );
+  if (!bundle) return null;
+
+  const cashGift: CashGift = {
+    id: makeId("cg"),
+    eventId: bundle.event.id,
+    guestName: input.guestName.trim(),
+    guestEmail: input.guestEmail.trim(),
+    guestPhone: input.guestPhone.trim(),
+    amountNgn: Math.max(100, Number(input.amountNgn) || 0),
+    giftMode: input.giftMode,
+    promisedDate: input.promisedDate,
+    isAnonymous: Boolean(input.isAnonymous),
+    message: input.message?.trim(),
+    paymentStatus:
+      input.paymentStatus ||
+      (input.giftMode === "instant_pay" ? "paid" : "pledged"),
+    paystackReference: input.paystackReference,
+    createdAt: new Date().toISOString(),
+  };
+
+  bundle.cashGifts.unshift(cashGift);
+  await writeLocalDb(db);
+  return cashGift;
+}
+
+export async function addOutfitItem(
+  slug: string,
+  input: {
+    name: string;
+    description?: string;
+    audienceTag?: string;
+    priceNgn: number;
+    imageUrl: string;
+    availableSizes: string[];
+    stockQuantity?: number;
+    orderDeadline?: string;
+  }
+): Promise<OutfitItem | null> {
+  if (isSupabaseDatabaseConfigured()) {
+    const remote = await sbAddOutfitItem(slug, input);
+    if (remote) return remote;
+  }
+  const db = await readLocalDb();
+  const bundle = db.events.find(
+    (b) => b.event.slug.toLowerCase() === slug.toLowerCase()
+  );
+  if (!bundle) return null;
+
+  const outfit: OutfitItem = {
+    id: makeId("out"),
+    eventId: bundle.event.id,
+    name: input.name.trim(),
+    description: input.description?.trim() || "",
+    audienceTag: input.audienceTag?.trim() || "All Guests",
+    priceNgn: Math.max(0, Number(input.priceNgn) || 0),
+    imageUrl:
+      input.imageUrl.trim() ||
+      "https://images.unsplash.com/photo-1558769132-cb1aea458c5e?auto=format&fit=crop&w=900&q=80",
+    availableSizes:
+      input.availableSizes.length > 0 ? input.availableSizes : ["Standard"],
+    stockQuantity: Math.max(1, Number(input.stockQuantity) || 50),
+    soldQuantity: 0,
+    orderDeadline: input.orderDeadline,
+  };
+
+  bundle.outfits.push(outfit);
+  await writeLocalDb(db);
+  return outfit;
+}
+
+export async function deleteOutfitItem(
+  slug: string,
+  outfitId: string
+): Promise<boolean> {
+  if (isSupabaseDatabaseConfigured()) {
+    const remote = await sbDeleteOutfitItem(slug, outfitId);
+    if (remote !== null) return remote;
+  }
+  const db = await readLocalDb();
+  const bundle = db.events.find(
+    (b) => b.event.slug.toLowerCase() === slug.toLowerCase()
+  );
+  if (!bundle) return false;
+
+  const before = bundle.outfits.length;
+  bundle.outfits = bundle.outfits.filter((o) => o.id !== outfitId);
+  if (bundle.outfits.length === before) return false;
+
+  await writeLocalDb(db);
+  return true;
+}
+
+export async function createOutfitOrder(
+  slug: string,
+  input: {
+    outfitItemId: string;
+    guestName: string;
+    guestEmail: string;
+    guestPhone: string;
+    sizeOrOption: string;
+    quantity: number;
+    deliveryNote?: string;
+    paymentStatus?: "pending" | "paid" | "delivered";
+    paystackReference?: string;
+  }
+): Promise<OutfitOrder | null> {
+  if (isSupabaseDatabaseConfigured()) {
+    const remote = await sbCreateOutfitOrder(slug, input);
+    if (remote) return remote;
+  }
+  const db = await readLocalDb();
+  const bundle = db.events.find(
+    (b) => b.event.slug.toLowerCase() === slug.toLowerCase()
+  );
+  if (!bundle) return null;
+
+  const outfit = bundle.outfits.find((o) => o.id === input.outfitItemId);
+  if (!outfit) return null;
+
+  const qty = Math.max(1, Math.min(20, Number(input.quantity) || 1));
+  outfit.soldQuantity += qty;
+
+  const order: OutfitOrder = {
+    id: makeId("ord"),
+    eventId: bundle.event.id,
+    outfitItemId: outfit.id,
+    outfitName: outfit.name,
+    guestName: input.guestName.trim(),
+    guestEmail: input.guestEmail.trim(),
+    guestPhone: input.guestPhone.trim(),
+    sizeOrOption: input.sizeOrOption.trim(),
+    quantity: qty,
+    totalAmountNgn: outfit.priceNgn * qty,
+    deliveryNote: input.deliveryNote?.trim(),
+    paymentStatus: input.paymentStatus || "paid",
+    paystackReference: input.paystackReference,
+    createdAt: new Date().toISOString(),
+  };
+
+  bundle.outfitOrders.unshift(order);
+  await writeLocalDb(db);
+  return order;
+}
+
+export async function markReferencePaid(reference: string): Promise<boolean> {
+  if (isSupabaseDatabaseConfigured()) {
+    const remote = await sbMarkReferencePaid(reference);
+    if (remote !== null) return remote;
+  }
+  const db = await readLocalDb();
+  let updated = false;
+  for (const bundle of db.events) {
+    for (const cash of bundle.cashGifts) {
+      if (cash.paystackReference === reference) {
+        cash.paymentStatus = "paid";
+        updated = true;
+      }
+    }
+    for (const pledge of bundle.pledges) {
+      if (pledge.paystackReference === reference) {
+        pledge.paymentStatus = "paid";
+        updated = true;
+      }
+    }
+    for (const order of bundle.outfitOrders) {
+      if (order.paystackReference === reference) {
+        order.paymentStatus = "paid";
+        updated = true;
+      }
+    }
+  }
+  if (updated) {
+    await writeLocalDb(db);
+  }
+  return updated;
+}

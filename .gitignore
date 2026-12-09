@@ -1,0 +1,27 @@
+# Dependencies
+/node_modules
+/.pnp
+.pnp.*
+
+# Next.js
+/.next/
+/out/
+/build
+
+# Environment
+.env
+.env.local
+.env.*.local
+
+# Local dev DB & guest uploads
+.eventic-local-db.json
+public/uploads/*
+!public/uploads/.gitkeep
+
+# Misc
+.DS_Store
+*.pem
+npm-debug.log*
+.vercel
+*.tsbuildinfo
+next-env.d.ts

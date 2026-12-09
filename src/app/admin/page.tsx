@@ -1,0 +1,34 @@
+import { redirect } from "next/navigation";
+import { getCurrentSession } from "@/lib/auth";
+import {
+  getPlatformSettings,
+  listEvents,
+  listHostAccounts,
+} from "@/lib/store";
+import { AdminConsoleClient } from "@/components/admin/AdminConsoleClient";
+
+export const dynamic = "force-dynamic";
+
+export default async function AdminPage() {
+  const session = await getCurrentSession();
+  if (!session) {
+    redirect("/admin/login");
+  }
+  if (session.role !== "admin") {
+    redirect("/dashboard");
+  }
+
+  const [events, hosts, settings] = await Promise.all([
+    listEvents(),
+    listHostAccounts(),
+    getPlatformSettings(),
+  ]);
+
+  return (
+    <AdminConsoleClient
+      initialEvents={events}
+      initialHosts={hosts}
+      initialSettings={settings}
+    />
+  );
+}

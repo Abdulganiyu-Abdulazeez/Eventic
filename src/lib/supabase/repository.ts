@@ -1,0 +1,1118 @@
+import crypto from "node:crypto";
+import { createServiceClient } from "@/lib/supabase/admin";
+import { createClient as createCookieServerClient } from "@/lib/supabase/server";
+import { normalizeHex } from "@/lib/theme-engine";
+
+async function getDbClient() {
+  if (process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY) {
+    return createServiceClient();
+  }
+  const cookieClient = await createCookieServerClient();
+  return cookieClient ?? createServiceClient();
+}
+import type {
+  CashGift,
+  EventRecord,
+  FullEventBundle,
+  GiftItem,
+  GiftPledge,
+  HostAccount,
+  HostSignupStatus,
+  OutfitItem,
+  OutfitOrder,
+  PlatformSettings,
+  RsvpRecord,
+  ScheduleItem,
+} from "@/lib/types";
+
+type Row = Record<string, unknown>;
+
+function mapEvent(r: Row): EventRecord {
+  const swatches = Array.isArray(r.color_swatches)
+    ? (r.color_swatches as EventRecord["colorSwatches"])
+    : [];
+  return {
+    id: String(r.id),
+    hostId: String(r.host_id),
+    slug: String(r.slug),
+    hashtag: String(r.hashtag || ""),
+    eventType: (r.event_type as EventRecord["eventType"]) || "wedding",
+    title: String(r.title || ""),
+    subtitle: String(r.subtitle || ""),
+    celebrantNames: String(r.celebrant_names || ""),
+    tagline: String(r.tagline || ""),
+    heroImageUrl: r.hero_image_url ? String(r.hero_image_url) : undefined,
+    venueImageUrl: r.venue_image_url ? String(r.venue_image_url) : undefined,
+    audioUrl: r.audio_url ? String(r.audio_url) : undefined,
+    eventDate: String(r.event_date),
+    eventEndTime: r.event_end_time ? String(r.event_end_time) : undefined,
+    city: String(r.city || ""),
+    venueName: String(r.venue_name || ""),
+    venueAddress: String(r.venue_address || ""),
+    mapUrl: r.map_url ? String(r.map_url) : undefined,
+    publicTransportDirections: r.public_transport_directions
+      ? String(r.public_transport_directions)
+      : undefined,
+    dressCodeTitle: String(r.dress_code_title || "Colour Code & Attire"),
+    dressCodeNote: String(r.dress_code_note || ""),
+    primaryColor: normalizeHex(
+      r.primary_color ? String(r.primary_color) : swatches[0]?.hex,
+      "#AF390A"
+    ),
+    secondaryColor: normalizeHex(
+      r.secondary_color ? String(r.secondary_color) : swatches[1]?.hex,
+      "#C8A044"
+    ),
+    colorSwatches: swatches,
+    prayerOrQuote: (r.prayer_or_quote as EventRecord["prayerOrQuote"]) || undefined,
+    bankDetails: (r.bank_details as EventRecord["bankDetails"]) || undefined,
+    contacts: Array.isArray(r.contacts) ? (r.contacts as EventRecord["contacts"]) : [],
+    rsvpDeadline: r.rsvp_deadline ? String(r.rsvp_deadline) : undefined,
+    guestCapacity: Number(r.guest_capacity) || 300,
+    enableWelcomeCurtain: Boolean(r.enable_welcome_curtain),
+    enableCustomGifts: Boolean(r.enable_custom_gifts),
+    enableCashGifts: Boolean(r.enable_cash_gifts),
+    enableOutfitBooking: Boolean(r.enable_outfit_booking),
+    planTier: (r.plan_tier as EventRecord["planTier"]) || "royal",
+    paymentStatus: (r.payment_status as EventRecord["paymentStatus"]) || "paid",
+    isPublished: Boolean(r.is_published),
+    isDemo: Boolean(r.is_demo),
+    createdAt: String(r.created_at),
+  };
+}
+
+function mapSchedule(r: Row): ScheduleItem {
+  return {
+    id: String(r.id),
+    eventId: String(r.event_id),
+    timeLabel: String(r.time_label),
+    title: String(r.title),
+    description: String(r.description || ""),
+    sortOrder: Number(r.sort_order) || 0,
+  };
+}
+
+function mapGift(r: Row): GiftItem {
+  return {
+    id: String(r.id),
+    eventId: String(r.event_id),
+    title: String(r.title),
+    description: String(r.description || ""),
+    category: String(r.category || "Wishlist"),
+    estimatedPriceNgn: Number(r.estimated_price_ngn) || 0,
+    imageUrl: String(r.image_url || ""),
+    storeUrl: r.store_url ? String(r.store_url) : undefined,
+    quantityNeeded: Number(r.quantity_needed) || 1,
+    quantityPledged: Number(r.quantity_pledged) || 0,
+    isCustomGuestGift: Boolean(r.is_custom_guest_gift),
+    submittedByName: r.submitted_by_name ? String(r.submitted_by_name) : undefined,
+    sortOrder: Number(r.sort_order) || 0,
+    createdAt: String(r.created_at),
+  };
+}
+
+function mapPledge(r: Row, giftMap: Map<string, string>): GiftPledge {
+  const gid = r.gift_item_id ? String(r.gift_item_id) : undefined;
+  return {
+    id: String(r.id),
+    eventId: String(r.event_id),
+    giftItemId: gid,
+    giftTitle:
+      (r.custom_item_name ? String(r.custom_item_name) : undefined) ||
+      (gid ? giftMap.get(gid) : undefined) ||
+      "Gift",
+    pledgeType: (r.pledge_type as GiftPledge["pledgeType"]) || "item",
+    guestName: String(r.guest_name),
+    guestEmail: r.guest_email ? String(r.guest_email) : undefined,
+    guestPhone: String(r.guest_phone),
+    amountNgn: Number(r.amount_ngn) || 0,
+    promisedDate: r.promised_date ? String(r.promised_date) : undefined,
+    isAnonymous: Boolean(r.is_anonymous),
+    customItemName: r.custom_item_name ? String(r.custom_item_name) : undefined,
+    customItemImageUrl: r.custom_item_image_url
+      ? String(r.custom_item_image_url)
+      : undefined,
+    note: r.note ? String(r.note) : undefined,
+    paymentStatus: (r.payment_status as GiftPledge["paymentStatus"]) || "pledged",
+    paystackReference: r.paystack_reference ? String(r.paystack_reference) : undefined,
+    createdAt: String(r.created_at),
+  };
+}
+
+function mapCashGift(r: Row): CashGift {
+  return {
+    id: String(r.id),
+    eventId: String(r.event_id),
+    guestName: String(r.guest_name),
+    guestEmail: String(r.guest_email),
+    guestPhone: String(r.guest_phone),
+    amountNgn: Number(r.amount_ngn) || 0,
+    giftMode: (r.gift_mode as CashGift["giftMode"]) || "pledge",
+    promisedDate: r.promised_date ? String(r.promised_date) : undefined,
+    isAnonymous: Boolean(r.is_anonymous),
+    message: r.message ? String(r.message) : undefined,
+    paymentStatus: (r.payment_status as CashGift["paymentStatus"]) || "pledged",
+    paystackReference: r.paystack_reference ? String(r.paystack_reference) : undefined,
+    createdAt: String(r.created_at),
+  };
+}
+
+function mapOutfit(r: Row): OutfitItem {
+  return {
+    id: String(r.id),
+    eventId: String(r.event_id),
+    name: String(r.name),
+    description: String(r.description || ""),
+    audienceTag: String(r.audience_tag || "All Guests"),
+    priceNgn: Number(r.price_ngn) || 0,
+    imageUrl: String(r.image_url || ""),
+    availableSizes: Array.isArray(r.available_sizes)
+      ? (r.available_sizes as string[])
+      : ["Standard"],
+    stockQuantity: Number(r.stock_quantity) || 0,
+    soldQuantity: Number(r.sold_quantity) || 0,
+    orderDeadline: r.order_deadline ? String(r.order_deadline) : undefined,
+  };
+}
+
+function mapOutfitOrder(r: Row, outfitMap: Map<string, string>): OutfitOrder {
+  const oid = String(r.outfit_item_id);
+  return {
+    id: String(r.id),
+    eventId: String(r.event_id),
+    outfitItemId: oid,
+    outfitName: outfitMap.get(oid) || "Outfit",
+    guestName: String(r.guest_name),
+    guestEmail: String(r.guest_email),
+    guestPhone: String(r.guest_phone),
+    sizeOrOption: String(r.size_or_option),
+    quantity: Number(r.quantity) || 1,
+    totalAmountNgn: Number(r.total_amount_ngn) || 0,
+    deliveryNote: r.delivery_note ? String(r.delivery_note) : undefined,
+    paymentStatus: (r.payment_status as OutfitOrder["paymentStatus"]) || "paid",
+    paystackReference: r.paystack_reference ? String(r.paystack_reference) : undefined,
+    createdAt: String(r.created_at),
+  };
+}
+
+function mapRsvp(r: Row): RsvpRecord {
+  return {
+    id: String(r.id),
+    eventId: String(r.event_id),
+    guestName: String(r.guest_name),
+    guestEmail: r.guest_email ? String(r.guest_email) : undefined,
+    guestPhone: String(r.guest_phone),
+    guestsCount: Number(r.guests_count) || 1,
+    partySide: String(r.party_side || "General Guest"),
+    dietaryOrNote: r.dietary_or_note ? String(r.dietary_or_note) : undefined,
+    accessCode: String(r.access_code),
+    checkedIn: Boolean(r.checked_in),
+    createdAt: String(r.created_at),
+  };
+}
+
+function mapHost(r: Row): HostAccount {
+  return {
+    id: String(r.id),
+    fullName: String(r.full_name),
+    email: String(r.email),
+    phone: String(r.phone || ""),
+    city: String(r.city || "Lagos"),
+    plannedEventType:
+      (r.planned_event_type as HostAccount["plannedEventType"]) || "wedding",
+    planTier: (r.plan_tier as HostAccount["planTier"]) || "royal",
+    status: (r.status as HostSignupStatus) || "pending",
+    notes: r.notes ? String(r.notes) : undefined,
+    createdAt: String(r.created_at),
+  };
+}
+
+function mapSettings(r: Row): PlatformSettings {
+  return {
+    platformName: String(r.platform_name || "Eventic"),
+    supportEmail: String(r.support_email || "hello@eventic.ng"),
+    supportWhatsapp: String(r.support_whatsapp || "+234 800 383 6842"),
+    paystackFeePercent: Number(r.paystack_fee_percent ?? 0),
+    celebrationPriceNgn: Number(r.celebration_price_ngn ?? 20000),
+    royalPriceNgn: Number(r.royal_price_ngn ?? 30000),
+    grandPriceNgn: Number(r.grand_price_ngn ?? 50000),
+    requireHostApproval: Boolean(r.require_host_approval),
+    allowPublicSignups: Boolean(r.allow_public_signups ?? true),
+    maintenanceMode: Boolean(r.maintenance_mode),
+    defaultPrimaryColor: normalizeHex(
+      r.default_primary_color ? String(r.default_primary_color) : undefined,
+      "#AF390A"
+    ),
+    defaultSecondaryColor: normalizeHex(
+      r.default_secondary_color ? String(r.default_secondary_color) : undefined,
+      "#C8A044"
+    ),
+    updatedAt: String(r.updated_at || new Date().toISOString()),
+  };
+}
+
+async function resolveEventIdBySlug(slug: string): Promise<string | null> {
+  const sb = await getDbClient();
+  if (!sb) return null;
+  const { data } = await sb
+    .from("events")
+    .select("id")
+    .ilike("slug", slug)
+    .maybeSingle();
+  return data?.id ? String(data.id) : null;
+}
+
+async function hydrateBundle(eventRow: Row): Promise<FullEventBundle> {
+  const sb = await getDbClient();
+  if (!sb) throw new Error("Supabase not configured.");
+
+  const event = mapEvent(eventRow);
+  const [schRes, giftRes, pledgeRes, cashRes, outfitRes, orderRes, rsvpRes] =
+    await Promise.all([
+      sb
+        .from("event_schedule_items")
+        .select("*")
+        .eq("event_id", event.id)
+        .order("sort_order", { ascending: true }),
+      sb
+        .from("gift_items")
+        .select("*")
+        .eq("event_id", event.id)
+        .order("sort_order", { ascending: true }),
+      sb
+        .from("gift_pledges")
+        .select("*")
+        .eq("event_id", event.id)
+        .order("created_at", { ascending: false }),
+      sb
+        .from("cash_gifts")
+        .select("*")
+        .eq("event_id", event.id)
+        .order("created_at", { ascending: false }),
+      sb
+        .from("outfit_items")
+        .select("*")
+        .eq("event_id", event.id)
+        .order("created_at", { ascending: true }),
+      sb
+        .from("outfit_orders")
+        .select("*")
+        .eq("event_id", event.id)
+        .order("created_at", { ascending: false }),
+      sb
+        .from("rsvps")
+        .select("*")
+        .eq("event_id", event.id)
+        .order("created_at", { ascending: false }),
+    ]);
+
+  const gifts = (giftRes.data || []).map((r) => mapGift(r as Row));
+  const giftMap = new Map(gifts.map((g) => [g.id, g.title]));
+  const outfits = (outfitRes.data || []).map((r) => mapOutfit(r as Row));
+  const outfitMap = new Map(outfits.map((o) => [o.id, o.name]));
+
+  return {
+    event,
+    schedule: (schRes.data || []).map((r) => mapSchedule(r as Row)),
+    gifts,
+    pledges: (pledgeRes.data || []).map((r) => mapPledge(r as Row, giftMap)),
+    cashGifts: (cashRes.data || []).map((r) => mapCashGift(r as Row)),
+    outfits,
+    outfitOrders: (orderRes.data || []).map((r) =>
+      mapOutfitOrder(r as Row, outfitMap)
+    ),
+    rsvps: (rsvpRes.data || []).map((r) => mapRsvp(r as Row)),
+  };
+}
+
+// ============================================================
+// PLATFORM SETTINGS & HOSTS
+// ============================================================
+export async function sbGetPlatformSettings(): Promise<PlatformSettings | null> {
+  const sb = await getDbClient();
+  if (!sb) return null;
+  const { data, error } = await sb
+    .from("platform_settings")
+    .select("*")
+    .eq("id", 1)
+    .maybeSingle();
+  if (error || !data) return null;
+  return mapSettings(data as Row);
+}
+
+export async function sbUpdatePlatformSettings(
+  patch: Partial<PlatformSettings>
+): Promise<PlatformSettings | null> {
+  const sb = await getDbClient();
+  if (!sb) return null;
+
+  const payload: Record<string, unknown> = {
+    updated_at: new Date().toISOString(),
+  };
+  if (patch.platformName !== undefined) payload.platform_name = patch.platformName;
+  if (patch.supportEmail !== undefined) payload.support_email = patch.supportEmail;
+  if (patch.supportWhatsapp !== undefined) payload.support_whatsapp = patch.supportWhatsapp;
+  if (patch.paystackFeePercent !== undefined) payload.paystack_fee_percent = patch.paystackFeePercent;
+  if (patch.celebrationPriceNgn !== undefined) payload.celebration_price_ngn = patch.celebrationPriceNgn;
+  if (patch.royalPriceNgn !== undefined) payload.royal_price_ngn = patch.royalPriceNgn;
+  if (patch.grandPriceNgn !== undefined) payload.grand_price_ngn = patch.grandPriceNgn;
+  if (patch.requireHostApproval !== undefined) payload.require_host_approval = patch.requireHostApproval;
+  if (patch.allowPublicSignups !== undefined) payload.allow_public_signups = patch.allowPublicSignups;
+  if (patch.maintenanceMode !== undefined) payload.maintenance_mode = patch.maintenanceMode;
+  if (patch.defaultPrimaryColor !== undefined) payload.default_primary_color = patch.defaultPrimaryColor;
+  if (patch.defaultSecondaryColor !== undefined) payload.default_secondary_color = patch.defaultSecondaryColor;
+
+  const { data, error } = await sb
+    .from("platform_settings")
+    .update(payload)
+    .eq("id", 1)
+    .select("*")
+    .single();
+  if (error || !data) return null;
+  return mapSettings(data as Row);
+}
+
+export async function sbListHosts(): Promise<HostAccount[] | null> {
+  const sb = await getDbClient();
+  if (!sb) return null;
+  const { data, error } = await sb
+    .from("host_signups")
+    .select("*")
+    .order("created_at", { ascending: false });
+  if (error || !data) return null;
+  return data.map((r) => mapHost(r as Row));
+}
+
+export async function sbCreateHost(input: {
+  fullName: string;
+  email: string;
+  phone: string;
+  city?: string;
+  plannedEventType?: EventRecord["eventType"];
+  planTier?: EventRecord["planTier"];
+  status?: HostSignupStatus;
+  notes?: string;
+}): Promise<HostAccount | null> {
+  const sb = await getDbClient();
+  if (!sb) return null;
+
+  const { data, error } = await sb
+    .from("host_signups")
+    .upsert(
+      {
+        full_name: input.fullName.trim(),
+        email: input.email.trim().toLowerCase(),
+        phone: input.phone.trim() || "—",
+        city: input.city?.trim() || "Lagos",
+        planned_event_type: input.plannedEventType || "wedding",
+        plan_tier: input.planTier || "royal",
+        status: input.status || "pending",
+        notes: input.notes?.trim() || null,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "email" }
+    )
+    .select("*")
+    .single();
+
+  if (error || !data) return null;
+  return mapHost(data as Row);
+}
+
+export async function sbUpdateHost(
+  hostId: string,
+  patch: Partial<
+    Pick<HostAccount, "status" | "planTier" | "notes" | "fullName" | "phone" | "city">
+  >
+): Promise<HostAccount | null> {
+  const sb = await getDbClient();
+  if (!sb) return null;
+  const payload: Record<string, unknown> = {
+    updated_at: new Date().toISOString(),
+  };
+  if (patch.status !== undefined) payload.status = patch.status;
+  if (patch.planTier !== undefined) payload.plan_tier = patch.planTier;
+  if (patch.notes !== undefined) payload.notes = patch.notes;
+  if (patch.fullName !== undefined) payload.full_name = patch.fullName;
+  if (patch.phone !== undefined) payload.phone = patch.phone;
+  if (patch.city !== undefined) payload.city = patch.city;
+
+  const { data, error } = await sb
+    .from("host_signups")
+    .update(payload)
+    .eq("id", hostId)
+    .select("*")
+    .maybeSingle();
+  if (error || !data) return null;
+  return mapHost(data as Row);
+}
+
+export async function sbDeleteHost(hostId: string): Promise<boolean | null> {
+  const sb = await getDbClient();
+  if (!sb) return null;
+  const { error } = await sb.from("host_signups").delete().eq("id", hostId);
+  return !error;
+}
+
+// ============================================================
+// EVENTS
+// ============================================================
+export async function sbListEvents(): Promise<FullEventBundle[] | null> {
+  const sb = await getDbClient();
+  if (!sb) return null;
+  const { data, error } = await sb
+    .from("events")
+    .select("*")
+    .order("created_at", { ascending: false });
+  if (error || !data) return null;
+  return Promise.all(data.map((row) => hydrateBundle(row as Row)));
+}
+
+export async function sbGetEventBySlug(
+  slug: string
+): Promise<FullEventBundle | null> {
+  const sb = await getDbClient();
+  if (!sb) return null;
+  const { data, error } = await sb
+    .from("events")
+    .select("*")
+    .ilike("slug", slug)
+    .maybeSingle();
+  if (error || !data) return null;
+  return hydrateBundle(data as Row);
+}
+
+export async function sbCreateEvent(input: {
+  hostId: string;
+  slug: string;
+  hashtag: string;
+  eventType: EventRecord["eventType"];
+  title: string;
+  subtitle: string;
+  celebrantNames: string;
+  tagline: string;
+  heroImageUrl?: string;
+  venueImageUrl?: string;
+  eventDate: string;
+  eventEndTime?: string;
+  city: string;
+  venueName: string;
+  venueAddress: string;
+  mapUrl?: string;
+  publicTransportDirections?: string;
+  dressCodeTitle: string;
+  dressCodeNote: string;
+  primaryColor: string;
+  secondaryColor: string;
+  colorSwatches: EventRecord["colorSwatches"];
+  prayerOrQuote?: EventRecord["prayerOrQuote"];
+  bankDetails?: EventRecord["bankDetails"];
+  contacts: EventRecord["contacts"];
+  rsvpDeadline?: string;
+  guestCapacity: number;
+  enableWelcomeCurtain: boolean;
+  planTier: EventRecord["planTier"];
+  isPublished: boolean;
+  defaultSchedule: Array<{ timeLabel: string; title: string; description: string }>;
+}): Promise<FullEventBundle | null> {
+  const sb = await getDbClient();
+  if (!sb) return null;
+
+  const { data: created, error } = await sb
+    .from("events")
+    .insert({
+      host_id: input.hostId,
+      slug: input.slug,
+      hashtag: input.hashtag,
+      event_type: input.eventType,
+      title: input.title,
+      subtitle: input.subtitle,
+      celebrant_names: input.celebrantNames,
+      tagline: input.tagline,
+      hero_image_url: input.heroImageUrl || null,
+      venue_image_url: input.venueImageUrl || null,
+      event_date: input.eventDate,
+      event_end_time: input.eventEndTime || null,
+      city: input.city,
+      venue_name: input.venueName,
+      venue_address: input.venueAddress,
+      map_url: input.mapUrl || null,
+      public_transport_directions: input.publicTransportDirections || null,
+      dress_code_title: input.dressCodeTitle,
+      dress_code_note: input.dressCodeNote,
+      primary_color: input.primaryColor,
+      secondary_color: input.secondaryColor,
+      color_swatches: input.colorSwatches,
+      prayer_or_quote: input.prayerOrQuote || null,
+      bank_details: input.bankDetails || null,
+      contacts: input.contacts,
+      rsvp_deadline: input.rsvpDeadline || null,
+      guest_capacity: input.guestCapacity,
+      enable_welcome_curtain: input.enableWelcomeCurtain,
+      enable_custom_gifts: true,
+      enable_cash_gifts: true,
+      enable_outfit_booking: true,
+      plan_tier: input.planTier,
+      payment_status: "paid",
+      is_published: input.isPublished,
+    })
+    .select("*")
+    .single();
+
+  if (error || !created) return null;
+
+  if (input.defaultSchedule.length > 0) {
+    await sb.from("event_schedule_items").insert(
+      input.defaultSchedule.map((s, idx) => ({
+        event_id: created.id,
+        time_label: s.timeLabel,
+        title: s.title,
+        description: s.description,
+        sort_order: idx + 1,
+      }))
+    );
+  }
+
+  return hydrateBundle(created as Row);
+}
+
+export async function sbUpdateEvent(
+  slug: string,
+  patch: Partial<EventRecord> & { schedule?: ScheduleItem[] }
+): Promise<FullEventBundle | null> {
+  const sb = await getDbClient();
+  if (!sb) return null;
+
+  const eventId = await resolveEventIdBySlug(slug);
+  if (!eventId) return null;
+
+  const payload: Record<string, unknown> = {
+    updated_at: new Date().toISOString(),
+  };
+  if (patch.title !== undefined) payload.title = patch.title;
+  if (patch.subtitle !== undefined) payload.subtitle = patch.subtitle;
+  if (patch.celebrantNames !== undefined) payload.celebrant_names = patch.celebrantNames;
+  if (patch.eventType !== undefined) payload.event_type = patch.eventType;
+  if (patch.hashtag !== undefined) payload.hashtag = patch.hashtag;
+  if (patch.tagline !== undefined) payload.tagline = patch.tagline;
+  if (patch.heroImageUrl !== undefined) payload.hero_image_url = patch.heroImageUrl;
+  if (patch.venueImageUrl !== undefined) payload.venue_image_url = patch.venueImageUrl;
+  if (patch.audioUrl !== undefined) payload.audio_url = patch.audioUrl;
+  if (patch.venueName !== undefined) payload.venue_name = patch.venueName;
+  if (patch.venueAddress !== undefined) payload.venue_address = patch.venueAddress;
+  if (patch.city !== undefined) payload.city = patch.city;
+  if (patch.mapUrl !== undefined) payload.map_url = patch.mapUrl;
+  if (patch.publicTransportDirections !== undefined) {
+    payload.public_transport_directions = patch.publicTransportDirections;
+  }
+  if (patch.dressCodeNote !== undefined) payload.dress_code_note = patch.dressCodeNote;
+  if (patch.primaryColor !== undefined) payload.primary_color = patch.primaryColor;
+  if (patch.secondaryColor !== undefined) payload.secondary_color = patch.secondaryColor;
+  if (patch.colorSwatches !== undefined) payload.color_swatches = patch.colorSwatches;
+  if (patch.prayerOrQuote !== undefined) payload.prayer_or_quote = patch.prayerOrQuote;
+  if (patch.bankDetails !== undefined) payload.bank_details = patch.bankDetails;
+  if (patch.contacts !== undefined) payload.contacts = patch.contacts;
+  if (patch.enableWelcomeCurtain !== undefined) payload.enable_welcome_curtain = patch.enableWelcomeCurtain;
+  if (patch.enableCustomGifts !== undefined) payload.enable_custom_gifts = patch.enableCustomGifts;
+  if (patch.enableCashGifts !== undefined) payload.enable_cash_gifts = patch.enableCashGifts;
+  if (patch.enableOutfitBooking !== undefined) payload.enable_outfit_booking = patch.enableOutfitBooking;
+  if (patch.planTier !== undefined) payload.plan_tier = patch.planTier;
+  if (patch.paymentStatus !== undefined) payload.payment_status = patch.paymentStatus;
+  if (patch.isPublished !== undefined) payload.is_published = patch.isPublished;
+
+  const { error } = await sb.from("events").update(payload).eq("id", eventId);
+  if (error) return null;
+
+  if (Array.isArray(patch.schedule)) {
+    await sb.from("event_schedule_items").delete().eq("event_id", eventId);
+    if (patch.schedule.length > 0) {
+      await sb.from("event_schedule_items").insert(
+        patch.schedule.map((item, idx) => ({
+          event_id: eventId,
+          time_label: item.timeLabel,
+          title: item.title,
+          description: item.description,
+          sort_order: idx + 1,
+        }))
+      );
+    }
+  }
+
+  return sbGetEventBySlug(slug);
+}
+
+export async function sbDeleteEventBySlug(slug: string): Promise<boolean | null> {
+  const sb = await getDbClient();
+  if (!sb) return null;
+  const eventId = await resolveEventIdBySlug(slug);
+  if (!eventId) return false;
+  const { error } = await sb.from("events").delete().eq("id", eventId);
+  return !error;
+}
+
+// ============================================================
+// RSVPS, GIFTS, CASH GIFTS & OUTFITS
+// ============================================================
+export async function sbAddRsvp(
+  slug: string,
+  input: {
+    guestName: string;
+    guestEmail?: string;
+    guestPhone: string;
+    guestsCount: number;
+    partySide: string;
+    dietaryOrNote?: string;
+    accessCode: string;
+  }
+): Promise<RsvpRecord | null> {
+  const sb = await getDbClient();
+  if (!sb) return null;
+  const eventId = await resolveEventIdBySlug(slug);
+  if (!eventId) return null;
+
+  const newId = crypto.randomUUID();
+  const createdAt = new Date().toISOString();
+  const guestsCount = Math.max(1, Math.min(10, Number(input.guestsCount) || 1));
+
+  const { error } = await sb.from("rsvps").insert({
+    id: newId,
+    event_id: eventId,
+    guest_name: input.guestName.trim(),
+    guest_email: input.guestEmail?.trim() || null,
+    guest_phone: input.guestPhone.trim(),
+    guests_count: guestsCount,
+    party_side: input.partySide.trim() || "General Guest",
+    dietary_or_note: input.dietaryOrNote?.trim() || null,
+    access_code: input.accessCode,
+    checked_in: false,
+  });
+
+  if (error) return null;
+  return {
+    id: newId,
+    eventId,
+    guestName: input.guestName.trim(),
+    guestEmail: input.guestEmail?.trim(),
+    guestPhone: input.guestPhone.trim(),
+    guestsCount,
+    partySide: input.partySide.trim() || "General Guest",
+    dietaryOrNote: input.dietaryOrNote?.trim(),
+    accessCode: input.accessCode,
+    checkedIn: false,
+    createdAt,
+  };
+}
+
+export async function sbToggleRsvpCheckIn(
+  slug: string,
+  rsvpId: string
+): Promise<RsvpRecord | null> {
+  const sb = await getDbClient();
+  if (!sb) return null;
+  const eventId = await resolveEventIdBySlug(slug);
+  if (!eventId) return null;
+
+  const { data: current } = await sb
+    .from("rsvps")
+    .select("checked_in")
+    .eq("id", rsvpId)
+    .eq("event_id", eventId)
+    .maybeSingle();
+  if (!current) return null;
+
+  const { data, error } = await sb
+    .from("rsvps")
+    .update({ checked_in: !current.checked_in })
+    .eq("id", rsvpId)
+    .eq("event_id", eventId)
+    .select("*")
+    .single();
+
+  if (error || !data) return null;
+  return mapRsvp(data as Row);
+}
+
+export async function sbAddWishlistGift(
+  slug: string,
+  input: {
+    title: string;
+    description?: string;
+    category?: string;
+    estimatedPriceNgn: number;
+    imageUrl: string;
+    storeUrl?: string;
+    quantityNeeded?: number;
+  }
+): Promise<GiftItem | null> {
+  const sb = await getDbClient();
+  if (!sb) return null;
+  const eventId = await resolveEventIdBySlug(slug);
+  if (!eventId) return null;
+
+  const { data, error } = await sb
+    .from("gift_items")
+    .insert({
+      event_id: eventId,
+      title: input.title.trim(),
+      description: input.description?.trim() || "",
+      category: input.category?.trim() || "Wishlist",
+      estimated_price_ngn: Math.max(0, Number(input.estimatedPriceNgn) || 0),
+      image_url:
+        input.imageUrl.trim() ||
+        "https://images.unsplash.com/photo-1549465220-1a8b9238cd48?auto=format&fit=crop&w=900&q=80",
+      store_url: input.storeUrl?.trim() || null,
+      quantity_needed: Math.max(1, Number(input.quantityNeeded) || 1),
+      quantity_pledged: 0,
+      is_custom_guest_gift: false,
+    })
+    .select("*")
+    .single();
+
+  if (error || !data) return null;
+  return mapGift(data as Row);
+}
+
+export async function sbDeleteWishlistGift(
+  slug: string,
+  giftId: string
+): Promise<boolean | null> {
+  const sb = await getDbClient();
+  if (!sb) return null;
+  const eventId = await resolveEventIdBySlug(slug);
+  if (!eventId) return false;
+  const { error } = await sb
+    .from("gift_items")
+    .delete()
+    .eq("id", giftId)
+    .eq("event_id", eventId);
+  return !error;
+}
+
+export async function sbCreateGiftPledge(
+  slug: string,
+  input: {
+    giftItemId?: string;
+    pledgeType: "item" | "cash_value" | "custom_item";
+    guestName: string;
+    guestEmail?: string;
+    guestPhone: string;
+    amountNgn?: number;
+    promisedDate?: string;
+    isAnonymous?: boolean;
+    customItemName?: string;
+    customItemImageUrl?: string;
+    note?: string;
+    paymentStatus?: "pledged" | "paid";
+    paystackReference?: string;
+  }
+): Promise<{ pledge: GiftPledge; customGift?: GiftItem } | null> {
+  const sb = await getDbClient();
+  if (!sb) return null;
+  const eventId = await resolveEventIdBySlug(slug);
+  if (!eventId) return null;
+
+  let resolvedGiftId = input.giftItemId || null;
+  let giftTitle = input.customItemName?.trim() || "Gift";
+  let customGift: GiftItem | undefined;
+
+  if (input.pledgeType === "custom_item") {
+    const { data: createdGift } = await sb
+      .from("gift_items")
+      .insert({
+        event_id: eventId,
+        title: input.customItemName?.trim() || "Guest Gift",
+        description: input.note?.trim() || "Added by a guest",
+        category: "Guest Gift",
+        estimated_price_ngn: Math.max(0, Number(input.amountNgn) || 0),
+        image_url:
+          input.customItemImageUrl?.trim() ||
+          "https://images.unsplash.com/photo-1513885535751-8b9238bd345a?auto=format&fit=crop&w=900&q=80",
+        quantity_needed: 1,
+        quantity_pledged: 1,
+        is_custom_guest_gift: true,
+        submitted_by_name: input.isAnonymous
+          ? "Anonymous Guest"
+          : input.guestName.trim(),
+      })
+      .select("*")
+      .single();
+    if (createdGift) {
+      customGift = mapGift(createdGift as Row);
+      resolvedGiftId = customGift.id;
+      giftTitle = customGift.title;
+    }
+  } else if (resolvedGiftId) {
+    const { data: existingGift } = await sb
+      .from("gift_items")
+      .select("title, quantity_needed, quantity_pledged")
+      .eq("id", resolvedGiftId)
+      .eq("event_id", eventId)
+      .maybeSingle();
+    if (!existingGift) return null;
+    giftTitle = String(existingGift.title);
+    await sb
+      .from("gift_items")
+      .update({
+        quantity_pledged: Math.min(
+          Number(existingGift.quantity_needed) || 1,
+          (Number(existingGift.quantity_pledged) || 0) + 1
+        ),
+      })
+      .eq("id", resolvedGiftId);
+  }
+
+  const pledgeId = crypto.randomUUID();
+  const { error } = await sb.from("gift_pledges").insert({
+    id: pledgeId,
+    event_id: eventId,
+    gift_item_id: resolvedGiftId,
+    pledge_type: input.pledgeType,
+    guest_name: input.guestName.trim(),
+    guest_email: input.guestEmail?.trim() || null,
+    guest_phone: input.guestPhone.trim(),
+    amount_ngn: Math.max(0, Number(input.amountNgn) || 0),
+    promised_date: input.promisedDate || null,
+    is_anonymous: Boolean(input.isAnonymous),
+    custom_item_name: input.customItemName?.trim() || null,
+    custom_item_image_url: input.customItemImageUrl?.trim() || null,
+    note: input.note?.trim() || null,
+    payment_status: input.paymentStatus || "pledged",
+    paystack_reference: input.paystackReference || null,
+  });
+
+  if (error) return null;
+  return {
+    pledge: {
+      id: pledgeId,
+      eventId,
+      giftItemId: resolvedGiftId || undefined,
+      giftTitle,
+      pledgeType: input.pledgeType,
+      guestName: input.guestName.trim(),
+      guestEmail: input.guestEmail?.trim(),
+      guestPhone: input.guestPhone.trim(),
+      amountNgn: Math.max(0, Number(input.amountNgn) || 0),
+      promisedDate: input.promisedDate,
+      isAnonymous: Boolean(input.isAnonymous),
+      customItemName: input.customItemName?.trim(),
+      customItemImageUrl: input.customItemImageUrl?.trim(),
+      note: input.note?.trim(),
+      paymentStatus: input.paymentStatus || "pledged",
+      paystackReference: input.paystackReference,
+      createdAt: new Date().toISOString(),
+    },
+    customGift,
+  };
+}
+
+export async function sbCreateCashGift(
+  slug: string,
+  input: {
+    guestName: string;
+    guestEmail: string;
+    guestPhone: string;
+    amountNgn: number;
+    giftMode: "instant_pay" | "pledge";
+    promisedDate?: string;
+    isAnonymous?: boolean;
+    message?: string;
+    paymentStatus?: "pending" | "pledged" | "paid";
+    paystackReference?: string;
+  }
+): Promise<CashGift | null> {
+  const sb = await getDbClient();
+  if (!sb) return null;
+  const eventId = await resolveEventIdBySlug(slug);
+  if (!eventId) return null;
+
+  const cashId = crypto.randomUUID();
+  const amount = Math.max(100, Number(input.amountNgn) || 0);
+  const status =
+    input.paymentStatus || (input.giftMode === "instant_pay" ? "paid" : "pledged");
+
+  const { error } = await sb.from("cash_gifts").insert({
+    id: cashId,
+    event_id: eventId,
+    guest_name: input.guestName.trim(),
+    guest_email: input.guestEmail.trim(),
+    guest_phone: input.guestPhone.trim(),
+    amount_ngn: amount,
+    gift_mode: input.giftMode,
+    promised_date: input.promisedDate || null,
+    is_anonymous: Boolean(input.isAnonymous),
+    message: input.message?.trim() || null,
+    payment_status: status,
+    paystack_reference: input.paystackReference || null,
+  });
+
+  if (error) return null;
+  return {
+    id: cashId,
+    eventId,
+    guestName: input.guestName.trim(),
+    guestEmail: input.guestEmail.trim(),
+    guestPhone: input.guestPhone.trim(),
+    amountNgn: amount,
+    giftMode: input.giftMode,
+    promisedDate: input.promisedDate,
+    isAnonymous: Boolean(input.isAnonymous),
+    message: input.message?.trim(),
+    paymentStatus: status,
+    paystackReference: input.paystackReference,
+    createdAt: new Date().toISOString(),
+  };
+}
+
+export async function sbAddOutfitItem(
+  slug: string,
+  input: {
+    name: string;
+    description?: string;
+    audienceTag?: string;
+    priceNgn: number;
+    imageUrl: string;
+    availableSizes: string[];
+    stockQuantity?: number;
+    orderDeadline?: string;
+  }
+): Promise<OutfitItem | null> {
+  const sb = await getDbClient();
+  if (!sb) return null;
+  const eventId = await resolveEventIdBySlug(slug);
+  if (!eventId) return null;
+
+  const { data, error } = await sb
+    .from("outfit_items")
+    .insert({
+      event_id: eventId,
+      name: input.name.trim(),
+      description: input.description?.trim() || "",
+      audience_tag: input.audienceTag?.trim() || "All Guests",
+      price_ngn: Math.max(0, Number(input.priceNgn) || 0),
+      image_url:
+        input.imageUrl.trim() ||
+        "https://images.unsplash.com/photo-1558769132-cb1aea458c5e?auto=format&fit=crop&w=900&q=80",
+      available_sizes:
+        input.availableSizes.length > 0 ? input.availableSizes : ["Standard"],
+      stock_quantity: Math.max(1, Number(input.stockQuantity) || 50),
+      sold_quantity: 0,
+      order_deadline: input.orderDeadline || null,
+    })
+    .select("*")
+    .single();
+
+  if (error || !data) return null;
+  return mapOutfit(data as Row);
+}
+
+export async function sbDeleteOutfitItem(
+  slug: string,
+  outfitId: string
+): Promise<boolean | null> {
+  const sb = await getDbClient();
+  if (!sb) return null;
+  const eventId = await resolveEventIdBySlug(slug);
+  if (!eventId) return false;
+  const { error } = await sb
+    .from("outfit_items")
+    .delete()
+    .eq("id", outfitId)
+    .eq("event_id", eventId);
+  return !error;
+}
+
+export async function sbCreateOutfitOrder(
+  slug: string,
+  input: {
+    outfitItemId: string;
+    guestName: string;
+    guestEmail: string;
+    guestPhone: string;
+    sizeOrOption: string;
+    quantity: number;
+    deliveryNote?: string;
+    paymentStatus?: "pending" | "paid" | "delivered";
+    paystackReference?: string;
+  }
+): Promise<OutfitOrder | null> {
+  const sb = await getDbClient();
+  if (!sb) return null;
+  const eventId = await resolveEventIdBySlug(slug);
+  if (!eventId) return null;
+
+  const { data: outfit } = await sb
+    .from("outfit_items")
+    .select("id, name, price_ngn, sold_quantity")
+    .eq("id", input.outfitItemId)
+    .eq("event_id", eventId)
+    .maybeSingle();
+  if (!outfit) return null;
+
+  const qty = Math.max(1, Math.min(20, Number(input.quantity) || 1));
+  const total = (Number(outfit.price_ngn) || 0) * qty;
+  const orderId = crypto.randomUUID();
+
+  const { error } = await sb.from("outfit_orders").insert({
+    id: orderId,
+    event_id: eventId,
+    outfit_item_id: outfit.id,
+    guest_name: input.guestName.trim(),
+    guest_email: input.guestEmail.trim(),
+    guest_phone: input.guestPhone.trim(),
+    size_or_option: input.sizeOrOption.trim(),
+    quantity: qty,
+    total_amount_ngn: total,
+    delivery_note: input.deliveryNote?.trim() || null,
+    payment_status: input.paymentStatus || "paid",
+    paystack_reference: input.paystackReference || null,
+  });
+
+  if (error) return null;
+  return {
+    id: orderId,
+    eventId,
+    outfitItemId: String(outfit.id),
+    outfitName: String(outfit.name),
+    guestName: input.guestName.trim(),
+    guestEmail: input.guestEmail.trim(),
+    guestPhone: input.guestPhone.trim(),
+    sizeOrOption: input.sizeOrOption.trim(),
+    quantity: qty,
+    totalAmountNgn: total,
+    deliveryNote: input.deliveryNote?.trim(),
+    paymentStatus: input.paymentStatus || "paid",
+    paystackReference: input.paystackReference,
+    createdAt: new Date().toISOString(),
+  };
+}
+
+export async function sbMarkReferencePaid(reference: string): Promise<boolean | null> {
+  const sb = await getDbClient();
+  if (!sb) return null;
+  const [c, p, o] = await Promise.all([
+    sb
+      .from("cash_gifts")
+      .update({ payment_status: "paid" })
+      .eq("paystack_reference", reference)
+      .select("id"),
+    sb
+      .from("gift_pledges")
+      .update({ payment_status: "paid" })
+      .eq("paystack_reference", reference)
+      .select("id"),
+    sb
+      .from("outfit_orders")
+      .update({ payment_status: "paid" })
+      .eq("paystack_reference", reference)
+      .select("id"),
+  ]);
+  return Boolean(
+    (c.data && c.data.length > 0) ||
+      (p.data && p.data.length > 0) ||
+      (o.data && o.data.length > 0)
+  );
+}
+
+export function generateUuidFallback(): string {
+  return crypto.randomUUID();
+}
