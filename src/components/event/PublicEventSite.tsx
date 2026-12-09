@@ -210,8 +210,54 @@ export function PublicEventSite({
     email: string;
     amountNgn: number;
     prefix: string;
+    pendingAction?: { endpoint: string; body: Record<string, unknown>; successMessage: string };
     onPaid: (ref: string) => Promise<void>;
   } | null>(null);
+
+  // Handle return redirect from hosted payment page (?reference=EVT_...)
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const ref = params.get("reference") || params.get("trxref");
+    if (!ref) return;
+
+    const storageKey = `eventic_pending_guest_${ref}`;
+    const raw = sessionStorage.getItem(storageKey);
+    if (!raw) return;
+
+    (async () => {
+      try {
+        const verifyRes = await fetch("/api/paystack/verify", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ reference: ref }),
+        });
+        const verifyData = await verifyRes.json();
+        if (!verifyRes.ok || !verifyData.verified) {
+          showToast("Payment was not completed.");
+          return;
+        }
+        const pending = JSON.parse(raw) as {
+          endpoint: string;
+          body: Record<string, unknown>;
+          successMessage: string;
+        };
+        await fetch(pending.endpoint, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ...pending.body, paystackReference: ref }),
+        });
+        sessionStorage.removeItem(storageKey);
+        await refreshEvent();
+        setCurtainOpen(false);
+        showToast(pending.successMessage);
+        window.history.replaceState({}, "", window.location.pathname);
+      } catch {
+        showToast("Could not finalize payment confirmation.");
+      }
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
@@ -364,6 +410,16 @@ export function PublicEventSite({
     if (amount < 100) return;
 
     const giftRef = selectedGift;
+    const pledgeBody = {
+      giftItemId: giftRef.id,
+      pledgeType: "cash_value",
+      guestName: pledgeName,
+      guestPhone: pledgePhone,
+      guestEmail: pledgeEmail,
+      amountNgn: amount,
+      isAnonymous: pledgeAnon,
+      paymentStatus: "paid",
+    };
     setPaystackConfig({
       open: true,
       title: `Gift value: ${giftRef.title}`,
@@ -371,21 +427,16 @@ export function PublicEventSite({
       email: pledgeEmail || "guest@eventic.ng",
       amountNgn: amount,
       prefix: "EVT_GIFT",
+      pendingAction: {
+        endpoint: `/api/events/${bundle.event.slug}/gifts/pledge`,
+        body: pledgeBody,
+        successMessage: `Cash value for "${giftRef.title}" confirmed!`,
+      },
       onPaid: async (reference) => {
         await fetch(`/api/events/${bundle.event.slug}/gifts/pledge`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            giftItemId: giftRef.id,
-            pledgeType: "cash_value",
-            guestName: pledgeName,
-            guestPhone: pledgePhone,
-            guestEmail: pledgeEmail,
-            amountNgn: amount,
-            isAnonymous: pledgeAnon,
-            paymentStatus: "paid",
-            paystackReference: reference,
-          }),
+          body: JSON.stringify({ ...pledgeBody, paystackReference: reference }),
         });
         await refreshEvent();
         setSelectedGift(null);
@@ -455,6 +506,16 @@ export function PublicEventSite({
     if (!cashName.trim() || !cashPhone.trim() || !amount || amount < 100) return;
 
     if (cashMode === "instant_pay") {
+      const cashBody = {
+        guestName: cashName,
+        guestEmail: cashEmail || "guest@eventic.ng",
+        guestPhone: cashPhone,
+        amountNgn: amount,
+        giftMode: "instant_pay",
+        isAnonymous: cashAnon,
+        message: cashMessage,
+        paymentStatus: "paid",
+      };
       setPaystackConfig({
         open: true,
         title: `Cash Gift for ${bundle.event.celebrantNames}`,
@@ -462,21 +523,16 @@ export function PublicEventSite({
         email: cashEmail || "guest@eventic.ng",
         amountNgn: amount,
         prefix: "EVT_CASH",
+        pendingAction: {
+          endpoint: `/api/events/${bundle.event.slug}/cash-gifts`,
+          body: cashBody,
+          successMessage: `Thank you, ${cashName}! Your cash gift of ${formatNgn(amount)} is confirmed.`,
+        },
         onPaid: async (reference) => {
           await fetch(`/api/events/${bundle.event.slug}/cash-gifts`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              guestName: cashName,
-              guestEmail: cashEmail || "guest@eventic.ng",
-              guestPhone: cashPhone,
-              amountNgn: amount,
-              giftMode: "instant_pay",
-              isAnonymous: cashAnon,
-              message: cashMessage,
-              paymentStatus: "paid",
-              paystackReference: reference,
-            }),
+            body: JSON.stringify({ ...cashBody, paystackReference: reference }),
           });
           await refreshEvent();
           setCashDoneMsg(
@@ -539,6 +595,16 @@ export function PublicEventSite({
 
     const targetOutfit = selectedOutfit;
     const total = targetOutfit.priceNgn * outfitQty;
+    const orderBody = {
+      outfitItemId: targetOutfit.id,
+      guestName: outfitGuestName,
+      guestEmail: outfitGuestEmail || "guest@eventic.ng",
+      guestPhone: outfitGuestPhone,
+      sizeOrOption: outfitSize,
+      quantity: outfitQty,
+      deliveryNote: outfitDeliveryNote,
+      paymentStatus: "paid",
+    };
 
     setPaystackConfig({
       open: true,
@@ -547,21 +613,16 @@ export function PublicEventSite({
       email: outfitGuestEmail || "guest@eventic.ng",
       amountNgn: total,
       prefix: "EVT_ASO",
+      pendingAction: {
+        endpoint: `/api/events/${bundle.event.slug}/outfits/order`,
+        body: orderBody,
+        successMessage: `Outfit booked: ${targetOutfit.name}!`,
+      },
       onPaid: async (reference) => {
         await fetch(`/api/events/${bundle.event.slug}/outfits/order`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            outfitItemId: targetOutfit.id,
-            guestName: outfitGuestName,
-            guestEmail: outfitGuestEmail || "guest@eventic.ng",
-            guestPhone: outfitGuestPhone,
-            sizeOrOption: outfitSize,
-            quantity: outfitQty,
-            deliveryNote: outfitDeliveryNote,
-            paymentStatus: "paid",
-            paystackReference: reference,
-          }),
+          body: JSON.stringify({ ...orderBody, paystackReference: reference }),
         });
         await refreshEvent();
         setSelectedOutfit(null);
@@ -2457,6 +2518,14 @@ export function PublicEventSite({
           amountNgn={paystackConfig.amountNgn}
           eventSlug={bundle.event.slug}
           prefix={paystackConfig.prefix}
+          onBeforeRedirect={(ref) => {
+            if (paystackConfig.pendingAction) {
+              sessionStorage.setItem(
+                `eventic_pending_guest_${ref}`,
+                JSON.stringify(paystackConfig.pendingAction)
+              );
+            }
+          }}
           onClose={() => setPaystackConfig(null)}
           onSuccess={async (ref) => {
             await paystackConfig.onPaid(ref);

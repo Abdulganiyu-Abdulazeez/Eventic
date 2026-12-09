@@ -24,8 +24,9 @@ export async function POST(request: Request) {
     let subaccountCode: string | undefined;
     if (eventSlug && body.prefix !== "EVT_PLAN") {
       const bundle = await getEventBySlug(eventSlug);
-      if (bundle?.event.bankDetails?.subaccountCode) {
-        subaccountCode = bundle.event.bankDetails.subaccountCode;
+      const code = bundle?.event.bankDetails?.subaccountCode;
+      if (code && !bundle?.event.isDemo && !code.startsWith("ACCT_demo")) {
+        subaccountCode = code;
       }
     }
 

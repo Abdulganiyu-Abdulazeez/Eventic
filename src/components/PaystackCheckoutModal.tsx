@@ -13,6 +13,7 @@ interface PaystackCheckoutModalProps {
   eventSlug?: string;
   prefix?: string;
   metadata?: Record<string, unknown>;
+  onBeforeRedirect?: (reference: string) => void;
   onClose: () => void;
   onSuccess: (reference: string) => Promise<void> | void;
 }
@@ -26,6 +27,7 @@ export function PaystackCheckoutModal({
   eventSlug,
   prefix = "EVT",
   metadata,
+  onBeforeRedirect,
   onClose,
   onSuccess,
 }: PaystackCheckoutModalProps) {
@@ -41,6 +43,7 @@ export function PaystackCheckoutModal({
     setError(null);
 
     try {
+      const cleanCallback = `${window.location.origin}${window.location.pathname}`;
       const initRes = await fetch("/api/paystack/initialize", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -49,7 +52,7 @@ export function PaystackCheckoutModal({
           amountNgn,
           eventSlug,
           prefix,
-          callbackUrl: window.location.href,
+          callbackUrl: cleanCallback,
           metadata,
         }),
       });
@@ -60,6 +63,7 @@ export function PaystackCheckoutModal({
       }
 
       if (initData.mode === "live" && initData.authorizationUrl) {
+        onBeforeRedirect?.(initData.reference);
         window.location.href = initData.authorizationUrl;
         return;
       }

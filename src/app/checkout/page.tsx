@@ -38,6 +38,55 @@ function CheckoutForm() {
   const [secondaryColor, setSecondaryColor] = useState("#C8A044");
   const [error, setError] = useState<string | null>(null);
   const [payOpen, setPayOpen] = useState(false);
+  const [verifyingCallback, setVerifyingCallback] = useState(false);
+
+  // Finalize event creation when returning from live/test Paystack redirect
+  useEffect(() => {
+    const ref = searchParams.get("reference") || searchParams.get("trxref");
+    if (!ref) return;
+
+    const storedRaw = sessionStorage.getItem(`eventic_pending_checkout_${ref}`);
+    if (!storedRaw) return;
+
+    let cancelled = false;
+    setVerifyingCallback(true);
+    (async () => {
+      try {
+        const verifyRes = await fetch("/api/paystack/verify", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ reference: ref }),
+        });
+        const verifyData = await verifyRes.json();
+        if (!verifyRes.ok || !verifyData.verified) {
+          throw new Error("Payment was not completed. Please try again.");
+        }
+
+        const payload = JSON.parse(storedRaw);
+        const res = await fetch("/api/events", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ...payload, paystackReference: ref }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Could not create your event.");
+
+        sessionStorage.removeItem(`eventic_pending_checkout_${ref}`);
+        if (!cancelled) {
+          router.replace(`/dashboard/${data.bundle.event.slug}?welcome=1`);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setError(err instanceof Error ? err.message : "Payment verification failed.");
+          setVerifyingCallback(false);
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [searchParams, router]);
 
   useEffect(() => {
     fetch("/api/admin/settings")
@@ -437,9 +486,42 @@ function CheckoutForm() {
         amountNgn={selectedPlan.priceNgn}
         prefix="EVT_PLAN"
         metadata={{ planTier, eventTitle: title }}
+        onBeforeRedirect={(ref) => {
+          sessionStorage.setItem(
+            `eventic_pending_checkout_${ref}`,
+            JSON.stringify({
+              title,
+              celebrantNames,
+              eventType,
+              hashtag,
+              hostEmail,
+              hostPhone,
+              eventDate: new Date(eventDate).toISOString(),
+              city,
+              venueName,
+              venueAddress: venueAddress || venueName,
+              primaryColor,
+              secondaryColor,
+              planTier,
+            })
+          );
+        }}
         onClose={() => setPayOpen(false)}
         onSuccess={handlePaymentComplete}
       />
+
+      {verifyingCallback && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs">
+          <div className="rounded-3xl bg-white px-8 py-6 text-center shadow-2xl">
+            <p className="font-display text-xl font-semibold">
+              Confirming payment &amp; building your event site...
+            </p>
+            <p className="mt-1 text-xs text-neutral-500">
+              Please wait a moment.
+            </p>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
