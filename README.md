@@ -1,23 +1,29 @@
 # Eventic
 
-**Eventic** is a full-stack multi-tenant event website platform for weddings, birthdays, graduations, anniversaries, and naming ceremonies. Hosts pay once per event (**Basic ₦20,000**, **Popular ₦30,000**, **Grand ₦50,000**) to launch a dedicated guest website and Host Studio Dashboard, while keeping **100% of net guest gifts and Aso Ebi payments** (`0%` platform cut) routed straight to their Nigerian bank account.
+**Eventic** is a full-stack multi-tenant event website platform for weddings, birthdays, graduations, anniversaries, and naming ceremonies. Hosts pay once per event (**Basic ₦20,000**, **Popular ₦30,000**, **Grand ₦50,000**) to launch a dedicated guest website (`/<event-hashtag>`) and Host Studio Dashboard, while keeping **100% of net guest gifts and Aso Ebi payments** (`0%` platform cut) routed straight to their Nigerian bank account.
 
 Live deployment: **https://useeventic.vercel.app**
 
 ## Routes & Capabilities
 
-- **Landing & Pricing (`/`)**: Showcase copy, package pricing (**Basic ₦20,000**, **Popular ₦30,000**, **Grand ₦50,000**), and direct triggers to **View Demo Wedding** (`/e/amara-and-tunde-2026`) and **View Demo Birthday** (`/e/zainab-at-30`). Host Dashboard and Admin links are intentionally excluded from the public navbar.
-- **Host Authentication (`/auth/login`, `/auth/register`, `/auth/callback`)**: Email + password registration with email verification and Google OAuth backed by Supabase Auth. Guests on `/e/[slug]` never need an account to RSVP, pledge gifts, upload off-list gifts, send cash gifts, or book outfits.
-- **Event Checkout (`/checkout`)**: Authenticated hosts pick their event type, date/venue details, two event colours (with live contrast-balanced theme and cursor preview), and complete one-time event checkout.
-- **Public Event Website (`/e/[slug]`)**:
+- **Landing & Pricing (`/`)**: Editorial showcase, package pricing (**Basic ₦20,000**, **Popular ₦30,000**, **Grand ₦50,000**), and direct triggers to **View Demo Wedding** (`/e/amara-and-tunde-2026`) and **View Demo Birthday** (`/e/zainab-at-30`). Host Dashboard and Admin links are intentionally omitted from the public navbar.
+- **Host Authentication (`/login`, `/auth/callback`)**:
+  - Sign up creates a **Host** account verified via **email verification link** (or **Google OAuth**) backed by Supabase Auth and synced into `profiles` + `host_signups` via `sync_verified_host_account`.
+  - **Forgot Password via 6-Digit OTP**: Sends a password reset OTP to the host's email, verifies it, and updates the password cleanly.
+  - **Password Visibility Toggle**: Every password and confirm-password input includes an eye-icon show/hide toggle.
+  - Guests on `/<event-hashtag>` (or `/e/[slug]`) never need an account to RSVP, pledge gifts, upload off-list gifts, send cash gifts, or book outfits.
+- **Host Studio Dashboard (`/dashboard` & `/dashboard/[slug]`)**:
+  - **Primary Event Setup Modal**: Automatically pops up inside `/dashboard` when a newly verified host has no events yet (with `/checkout` seamlessly redirecting into `/dashboard?setup=1`). Hosts pick event type, title, hashtag (live `/<hashtag>` guest link preview), date/venue, two event colours, and package tier, then complete one-time payment to unlock the full dashboard.
+  - **Bulletproof Payment Recovery**: Every checkout is recorded in `payment_transactions` before redirect, verified with 3× automatic retries, reconciled via `/api/paystack/callback`, `/api/paystack/verify`, `/api/paystack/webhook`, and `/api/paystack/reconcile` (plus automatic recovery on `/dashboard` load) so network drops never lose paid events.
+  - Dynamically themed in each event's own two colours and scoped strictly to the authenticated host's events.
+  - Configure Nigerian bank payout details (`Payouts` tab) to automatically provision a bank settlement subaccount (`0%` platform cut) for instant guest gifts and Aso Ebi orders.
+  - Manage event details, two colours, event type, cover photos, audio, welcome note, WhatsApp contacts, Order of Events, RSVPs + door check-in + CSV export, Wishlist items, guest-uploaded Off-List gifts, Cash Gifts, and Aso Ebi packages & orders.
+- **Public Event Website (`/[slug]` & `/e/[slug]`)**:
+  - Shareable clean hashtag URL (`https://useeventic.vercel.app/<event-hashtag>`), with `/e/[slug]` kept compatible for demos and existing links.
   - **Dynamic Two-Colour Theme Engine (`src/lib/theme-engine.ts`)**: Computes WCAG contrast-safe shades from the celebrant's two chosen colours across both the guest site and Host Studio.
   - **Event-Type Cursor Effect (`src/components/event/EventCursorEffect.tsx`)**: Desktop cursor trail tinted in the event's two colours (`wedding` → hearts & rings, `birthday` → confetti ribbons, `graduation` → stars, `anniversary` → twin rings, `naming` → petals).
   - Welcome curtain, live countdown, venue card with Google Maps + local directions, Order of Events accordion, Dress Code swatches, Aso Ebi / outfit booking, Wishlist registry (pledge item or pay cash value), Off-List custom gift photo uploader, Side Cash Gift panel (instant payment or date pledge), Slot RSVP with check-in access code + Google Calendar / `.ics`, Guest Wishes wall, optional background audio player, and grouped WhatsApp contacts.
   - Demo events (`/e/amara-and-tunde-2026` and `/e/zainab-at-30`) are isolated from host dashboards, and their Back control returns guests to the previous URL / platform home.
-- **Host Studio Dashboard (`/dashboard` & `/dashboard/[slug]`)**:
-  - Dynamically themed in each event's own two colours and scoped strictly to the authenticated host's events.
-  - Configure bank payout details (`Payouts` tab) to automatically provision a Nigerian bank settlement subaccount (`0%` platform cut) for instant guest gifts and Aso Ebi orders.
-  - Manage event details, two colours, event type, cover photos, audio, welcome note, WhatsApp contacts, Order of Events, RSVPs + door check-in + CSV export, Wishlist items, guest-uploaded Off-List gifts, Cash Gifts, and Aso Ebi packages & orders.
 - **Platform Admin Console (`/admin` & `/admin/login`)**:
   - Hidden from public navigation; strictly gated to `role === "admin"` (`app_metadata.role = 'admin'` in Supabase Auth).
   - Approve, suspend, invite, or remove event host signups; monitor, pause/publish, or delete hosted events; and manage platform brand settings, support contacts, package pricing, approval/maintenance toggles, and default colour pairs.
@@ -38,13 +44,18 @@ Open `http://localhost:3000`. Without `.env.local`, Eventic runs locally with a 
    - `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`
    - `NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY`
    - `PAYSTACK_SECRET_KEY`
-   - `NEXT_PUBLIC_APP_URL` (e.g. `http://localhost:3000` locally or `https://useeventic.vercel.app` in production)
+   - `NEXT_PUBLIC_APP_URL` (`http://localhost:3000` locally or `https://useeventic.vercel.app` in production)
    - `SUPABASE_SECRET_KEY` *(optional server admin key)* & `SESSION_SECRET` *(local dev signed cookie secret)*
-2. Apply all three Supabase SQL migrations in order:
+2. Apply all four Supabase SQL migrations in order:
    - `supabase/migrations/20261206000001_initial_eventic_schema.sql`
    - `supabase/migrations/20261206000002_admin_hosts_and_colors.sql`
    - `supabase/migrations/20261209000003_auth_subaccounts_and_pricing.sql`
-3. Grant your admin account `app_metadata: { "role": "admin" }` in Supabase Auth so `/admin` and `/api/admin/*` authorize your session.
+   - `supabase/migrations/20261210000004_payment_ledger_and_host_sync.sql`
+3. In **Supabase Dashboard → Authentication**:
+   - **URL Configuration**: Set Site URL to `https://useeventic.vercel.app` and allowlist `https://useeventic.vercel.app/auth/callback`, `https://useeventic.vercel.app/**`, and `http://localhost:3000/auth/callback`.
+   - **Email Templates → Reset Password**: Include `{{ .Token }}` so users receive their 6-digit password reset OTP.
+   - **Providers → Google**: Add your Google Cloud OAuth Client ID & Secret (with Authorized Redirect URI `https://<project-ref>.supabase.co/auth/v1/callback`).
+   - Grant your admin account `app_metadata: { "role": "admin" }`.
 4. Configure your payment provider dashboard URLs:
    - **Callback URL**: `https://useeventic.vercel.app/api/paystack/callback` (or `http://localhost:3000/api/paystack/callback` locally)
    - **Webhook URL**: `https://useeventic.vercel.app/api/paystack/webhook`
