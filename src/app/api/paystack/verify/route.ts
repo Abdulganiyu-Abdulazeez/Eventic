@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
-import { verifyPaystackTransaction } from "@/lib/paystack";
-import { markReferencePaid } from "@/lib/store";
+import { getCurrentSession } from "@/lib/auth";
+import { verifyAndFulfillPayment } from "@/lib/payment-recovery";
+import type { PaymentTransactionKind } from "@/lib/types";
 
 export async function POST(request: Request) {
   try {
@@ -10,16 +11,32 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Reference is required." }, { status: 400 });
     }
 
-    const result = await verifyPaystackTransaction(reference);
-    if (result.verified) {
-      await markReferencePaid(reference);
-    }
+    const session = await getCurrentSession();
+    const result = await verifyAndFulfillPayment(reference, {
+      session,
+      fallbackKind: body.kind as PaymentTransactionKind | undefined,
+      fallbackPayload:
+        body.payload && typeof body.payload === "object"
+          ? (body.payload as Record<string, unknown>)
+          : undefined,
+      fallbackEventSlug: body.eventSlug ? String(body.eventSlug) : undefined,
+    });
 
-    return NextResponse.json(result);
+    // 202 signals temporary gateway/network retryability (never a lost payment)
+    const status = result.state === "verifying" ? 202 : 200;
+    return NextResponse.json(result, { status });
   } catch (error) {
     return NextResponse.json(
-      { error: error instanceof Error ? error.message : "Verification failed." },
-      { status: 500 }
+      {
+        verified: false,
+        state: "verifying",
+        retryable: true,
+        error:
+          error instanceof Error
+            ? error.message
+            : "Temporary error verifying payment. Please retry.",
+      },
+      { status: 202 }
     );
   }
 }

@@ -52,7 +52,7 @@ export default async function HomePage() {
               Sign In
             </Link>
             <Link
-              href="/checkout?plan=royal"
+              href="/dashboard?setup=1&plan=royal"
               className="inline-flex items-center gap-1.5 rounded-full bg-[#AF390A] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#7A2707] sm:px-5"
             >
               Create Your Event
@@ -82,7 +82,7 @@ export default async function HomePage() {
 
             <div className="mt-8 flex flex-wrap items-center gap-3">
               <Link
-                href="/checkout?plan=royal"
+                href="/dashboard?setup=1&plan=royal"
                 className="inline-flex items-center gap-2 rounded-full bg-[#AF390A] px-7 py-4 text-sm font-bold text-white shadow-lg shadow-[#AF390A]/20 transition hover:bg-[#7A2707]"
               >
                 Launch Your Event Site — from {formatNgn(plans[0].priceNgn)}
@@ -313,7 +313,7 @@ export default async function HomePage() {
                   </div>
 
                   <Link
-                    href={`/checkout?plan=${plan.id}`}
+                    href={`/dashboard?setup=1&plan=${plan.id}`}
                     className={`mt-8 flex w-full items-center justify-center gap-2 rounded-full px-6 py-3.5 text-sm font-bold transition ${
                       featured
                         ? "bg-[#AF390A] text-white hover:bg-[#C9491A]"
@@ -341,7 +341,7 @@ export default async function HomePage() {
             <Link href="/login" className="hover:text-[#22130C]">
               Host Sign In
             </Link>
-            <Link href="/checkout?plan=royal" className="hover:text-[#22130C]">
+            <Link href="/dashboard?setup=1&plan=royal" className="hover:text-[#22130C]">
               Create Event
             </Link>
           </div>

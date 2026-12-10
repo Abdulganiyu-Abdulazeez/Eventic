@@ -1,8 +1,16 @@
 "use client";
 
 import { useState } from "react";
-import { CheckCircle2, CreditCard, Landmark, Lock, Smartphone, X } from "lucide-react";
-import { formatNgn } from "@/lib/types";
+import {
+  CheckCircle2,
+  CreditCard,
+  Landmark,
+  Lock,
+  RefreshCw,
+  Smartphone,
+  X,
+} from "lucide-react";
+import { formatNgn, type PaymentTransactionKind } from "@/lib/types";
 
 interface PaystackCheckoutModalProps {
   open: boolean;
@@ -12,10 +20,13 @@ interface PaystackCheckoutModalProps {
   amountNgn: number;
   eventSlug?: string;
   prefix?: string;
+  kind?: PaymentTransactionKind;
+  payload?: Record<string, unknown>;
+  returnTo?: string;
   metadata?: Record<string, unknown>;
   onBeforeRedirect?: (reference: string) => void;
   onClose: () => void;
-  onSuccess: (reference: string) => Promise<void> | void;
+  onSuccess: (reference: string, fulfilledSlug?: string) => Promise<void> | void;
 }
 
 export function PaystackCheckoutModal({
@@ -26,6 +37,9 @@ export function PaystackCheckoutModal({
   amountNgn,
   eventSlug,
   prefix = "EVT",
+  kind,
+  payload,
+  returnTo,
   metadata,
   onBeforeRedirect,
   onClose,
@@ -35,15 +49,79 @@ export function PaystackCheckoutModal({
   const [processing, setProcessing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [completedRef, setCompletedRef] = useState<string | null>(null);
+  const [pendingVerifyRef, setPendingVerifyRef] = useState<string | null>(null);
 
   if (!open) return null;
+
+  async function verifyReferenceWithRetry(reference: string) {
+    setProcessing(true);
+    setError(null);
+    try {
+      let lastMessage = "Could not confirm payment yet. Click Re-verify in a moment.";
+      for (let attempt = 1; attempt <= 3; attempt++) {
+        try {
+          const verifyRes = await fetch("/api/paystack/verify", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              reference,
+              kind,
+              payload,
+              eventSlug,
+            }),
+          });
+          const verifyData = await verifyRes.json();
+
+          if (verifyData.verified) {
+            setPendingVerifyRef(null);
+            setCompletedRef(reference);
+            await onSuccess(reference, verifyData.fulfilledSlug);
+            return;
+          }
+
+          if (verifyData.state === "verifying" && attempt < 3) {
+            lastMessage = verifyData.message || lastMessage;
+            await new Promise((r) => setTimeout(r, 1200 * attempt));
+            continue;
+          }
+
+          if (verifyData.state === "verifying") {
+            setPendingVerifyRef(reference);
+            setError(
+              verifyData.message ||
+                `Still confirming reference ${reference}. Your money is safe — click Re-verify below.`
+            );
+            return;
+          }
+
+          throw new Error(verifyData.message || "Payment was not completed.");
+        } catch (err) {
+          if (attempt < 3) {
+            await new Promise((r) => setTimeout(r, 1200 * attempt));
+            continue;
+          }
+          setPendingVerifyRef(reference);
+          setError(
+            err instanceof Error
+              ? `${err.message} (Ref: ${reference} — click Re-verify to double-check without paying again.)`
+              : `Network error checking payment (${reference}). Click Re-verify without paying again.`
+          );
+          return;
+        }
+      }
+      setPendingVerifyRef(reference);
+      setError(lastMessage);
+    } finally {
+      setProcessing(false);
+    }
+  }
 
   async function handleConfirmPayment() {
     setProcessing(true);
     setError(null);
 
     try {
-      const cleanCallback = `${window.location.origin}${window.location.pathname}`;
+      const targetReturn = returnTo || `${window.location.pathname}`;
       const initRes = await fetch("/api/paystack/initialize", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -52,7 +130,9 @@ export function PaystackCheckoutModal({
           amountNgn,
           eventSlug,
           prefix,
-          callbackUrl: cleanCallback,
+          kind,
+          payload,
+          returnTo: targetReturn,
           metadata,
         }),
       });
@@ -63,28 +143,32 @@ export function PaystackCheckoutModal({
       }
 
       if (initData.mode === "live" && initData.authorizationUrl) {
+        try {
+          localStorage.setItem(
+            "eventic_last_payment_ref",
+            JSON.stringify({
+              reference: initData.reference,
+              kind,
+              eventSlug,
+              createdAt: Date.now(),
+            })
+          );
+        } catch {
+          // ignore storage quota
+        }
         onBeforeRedirect?.(initData.reference);
         window.location.href = initData.authorizationUrl;
         return;
       }
 
-      await new Promise((r) => setTimeout(r, 650));
-      const verifyRes = await fetch("/api/paystack/verify", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ reference: initData.reference }),
-      });
-      const verifyData = await verifyRes.json();
-
-      if (!verifyRes.ok || !verifyData.verified) {
-        throw new Error("Payment verification failed. Please retry.");
-      }
-
-      setCompletedRef(initData.reference);
-      await onSuccess(initData.reference);
+      await new Promise((r) => setTimeout(r, 500));
+      await verifyReferenceWithRetry(initData.reference);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Payment failed.");
-    } finally {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Network error starting checkout. Please check your connection and try again."
+      );
       setProcessing(false);
     }
   }
@@ -179,50 +263,52 @@ export function PaystackCheckoutModal({
 
               <div className="mt-4 rounded-2xl border border-gray-200 bg-gray-50/70 p-4 text-xs text-gray-600">
                 {channel === "card" && (
-                  <div className="space-y-1.5">
-                    <div className="flex justify-between font-mono text-sm font-semibold text-gray-900">
-                      <span>4084 0840 8408 4081</span>
-                      <span>12/29</span>
-                    </div>
-                    <p>Visa, Mastercard &amp; Verve debit cards accepted in NGN.</p>
-                  </div>
+                  <p>Visa, Mastercard &amp; Verve debit cards accepted in NGN with automatic server double-check.</p>
                 )}
                 {channel === "bank" && (
-                  <div className="space-y-1">
-                    <p className="font-semibold text-gray-900">Instant Bank Transfer</p>
-                    <p>
-                      One-time account: <strong className="font-mono">9810247510</strong>
-                    </p>
-                    <p>Confirmed automatically within seconds of transfer.</p>
-                  </div>
+                  <p>Instant Nigerian bank transfer — automatically verified even if your connection flickers.</p>
                 )}
                 {channel === "ussd" && (
-                  <div className="space-y-1">
-                    <p className="font-semibold text-gray-900">Bank USSD Code</p>
-                    <p className="font-mono text-sm text-gray-900">
-                      *737*000*8421# (GTBank, Access, Zenith, UBA &amp; more)
-                    </p>
-                  </div>
+                  <p>Quick bank USSD checkout supported across GTBank, Access, Zenith, UBA, FirstBank &amp; more.</p>
                 )}
               </div>
 
               {error && (
-                <p className="mt-3 rounded-xl bg-red-50 px-3 py-2 text-xs font-medium text-red-700">
-                  {error}
-                </p>
+                <div className="mt-3 rounded-xl bg-amber-50 px-3 py-2.5 text-xs font-medium text-amber-900">
+                  <p>{error}</p>
+                  {pendingVerifyRef && (
+                    <button
+                      type="button"
+                      disabled={processing}
+                      onClick={() => verifyReferenceWithRetry(pendingVerifyRef)}
+                      className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-[#22130C] px-3.5 py-1.5 text-[11px] font-bold text-white hover:bg-[#AF390A]"
+                    >
+                      <RefreshCw className={`h-3 w-3 ${processing ? "animate-spin" : ""}`} />
+                      Re-verify Payment ({pendingVerifyRef})
+                    </button>
+                  )}
+                </div>
               )}
 
               <button
                 type="button"
                 disabled={processing}
-                onClick={handleConfirmPayment}
+                onClick={
+                  pendingVerifyRef
+                    ? () => verifyReferenceWithRetry(pendingVerifyRef)
+                    : handleConfirmPayment
+                }
                 className="mt-5 flex w-full items-center justify-center gap-2 rounded-full bg-[#AF390A] px-6 py-3.5 text-sm font-bold text-white shadow-md transition hover:bg-[#7A2707] disabled:opacity-60"
               >
-                {processing ? "Confirming Payment..." : `Pay ${formatNgn(amountNgn)} Now`}
+                {processing
+                  ? "Verifying & Securing Payment..."
+                  : pendingVerifyRef
+                  ? "Re-verify Payment Status"
+                  : `Pay ${formatNgn(amountNgn)} Now`}
               </button>
 
               <p className="mt-3 text-center text-[11px] text-gray-400">
-                Encrypted NGN Checkout · Instant Receipt &amp; Direct Host Settlement
+                Protected by automatic reference ledger &amp; double-check verification
               </p>
             </>
           )}

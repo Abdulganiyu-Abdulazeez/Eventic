@@ -215,6 +215,7 @@ export function PublicEventSite({
   } | null>(null);
 
   // Handle return redirect from hosted payment page (?reference=EVT_...)
+  // Automatically retries verification directly against server + Paystack verify endpoint
   useEffect(() => {
     if (typeof window === "undefined") return;
     const params = new URLSearchParams(window.location.search);
@@ -223,37 +224,73 @@ export function PublicEventSite({
 
     const storageKey = `eventic_pending_guest_${ref}`;
     const raw = sessionStorage.getItem(storageKey);
-    if (!raw) return;
 
     (async () => {
-      try {
-        const verifyRes = await fetch("/api/paystack/verify", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ reference: ref }),
-        });
-        const verifyData = await verifyRes.json();
-        if (!verifyRes.ok || !verifyData.verified) {
-          showToast("Payment was not completed.");
+      const pending = raw
+        ? (JSON.parse(raw) as {
+            endpoint: string;
+            body: Record<string, unknown>;
+            successMessage: string;
+          })
+        : null;
+
+      for (let attempt = 1; attempt <= 3; attempt++) {
+        try {
+          const verifyRes = await fetch("/api/paystack/verify", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              reference: ref,
+              eventSlug: bundle.event.slug,
+              payload: pending?.body,
+            }),
+          });
+          const verifyData = await verifyRes.json();
+
+          if (verifyData.verified) {
+            // If server ledger didn't already fulfill (e.g. legacy local flow), post fallback once
+            if (pending && !verifyData.fulfilledEntityId && !verifyData.alreadyFulfilled) {
+              await fetch(pending.endpoint, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ ...pending.body, paystackReference: ref }),
+              }).catch(() => {});
+            }
+            sessionStorage.removeItem(storageKey);
+            await refreshEvent();
+            setCurtainOpen(false);
+            showToast(pending?.successMessage || "Payment confirmed! Thank you.");
+            window.history.replaceState({}, "", window.location.pathname);
+            return;
+          }
+
+          if (verifyData.state === "verifying" && attempt < 3) {
+            await new Promise((r) => setTimeout(r, 1500 * attempt));
+            continue;
+          }
+
+          if (verifyData.state === "verifying") {
+            setCurtainOpen(false);
+            showToast(
+              `Confirming payment (${ref}) with the bank. Please refresh shortly — do not pay twice.`
+            );
+            return;
+          }
+
+          setCurtainOpen(false);
+          showToast(verifyData.message || "Payment was not completed.");
+          window.history.replaceState({}, "", window.location.pathname);
           return;
+        } catch {
+          if (attempt < 3) {
+            await new Promise((r) => setTimeout(r, 1500 * attempt));
+            continue;
+          }
+          setCurtainOpen(false);
+          showToast(
+            `Network hiccup confirming ref ${ref}. Refresh this page in a moment — your payment reference is safe.`
+          );
         }
-        const pending = JSON.parse(raw) as {
-          endpoint: string;
-          body: Record<string, unknown>;
-          successMessage: string;
-        };
-        await fetch(pending.endpoint, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ ...pending.body, paystackReference: ref }),
-        });
-        sessionStorage.removeItem(storageKey);
-        await refreshEvent();
-        setCurtainOpen(false);
-        showToast(pending.successMessage);
-        window.history.replaceState({}, "", window.location.pathname);
-      } catch {
-        showToast("Could not finalize payment confirmation.");
       }
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -2518,6 +2555,15 @@ export function PublicEventSite({
           amountNgn={paystackConfig.amountNgn}
           eventSlug={bundle.event.slug}
           prefix={paystackConfig.prefix}
+          kind={
+            paystackConfig.prefix === "EVT_CASH"
+              ? "cash_gift"
+              : paystackConfig.prefix === "EVT_GIFT"
+              ? "wishlist_cash"
+              : "aso_ebi"
+          }
+          payload={paystackConfig.pendingAction?.body}
+          returnTo={`/${bundle.event.slug}`}
           onBeforeRedirect={(ref) => {
             if (paystackConfig.pendingAction) {
               sessionStorage.setItem(

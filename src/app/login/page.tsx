@@ -1,9 +1,9 @@
 "use client";
 
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ArrowLeft, CheckCircle2, Lock, Mail } from "lucide-react";
+import { ArrowLeft, CheckCircle2, ExternalLink, Lock, Mail, RefreshCw } from "lucide-react";
 import { createClient, isSupabaseConfigured } from "@/lib/supabase/client";
 
 function LoginContent() {
@@ -12,44 +12,95 @@ function LoginContent() {
   const nextPath = searchParams.get("next") || "/dashboard";
   const safeNext = nextPath.startsWith("/") ? nextPath : "/dashboard";
   const initialMode = searchParams.get("mode") === "signup" ? "signup" : "signin";
+  const urlVerified = searchParams.get("verified") === "1";
+  const urlError = searchParams.get("error") || searchParams.get("error_description");
 
   const supabaseReady = isSupabaseConfigured();
 
-  const [mode, setMode] = useState<"signin" | "signup" | "verify" | "google_local">(
+  const [mode, setMode] = useState<"signin" | "signup" | "check_email" | "google_local">(
     initialMode
   );
   const [fullName, setFullName] = useState("");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [verifyCode, setVerifyCode] = useState("");
-  const [devCodeHint, setDevCodeHint] = useState<string | null>(null);
+  const [localVerifyUrl, setLocalVerifyUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [resending, setResending] = useState(false);
+  const [message, setMessage] = useState<string | null>(
+    urlVerified
+      ? "Your host account is verified. Sign in below to open your Host Dashboard and set up your event."
+      : null
+  );
+  const [error, setError] = useState<string | null>(urlError || null);
+
+  useEffect(() => {
+    if (urlError) {
+      setError(
+        urlError === "verification_failed"
+          ? "Could not complete verification automatically. Sign in below or request a new verification link."
+          : urlError
+      );
+    }
+    if (urlVerified) {
+      setMessage(
+        "Your host account is verified. Sign in below to open your Host Dashboard and set up your event."
+      );
+    }
+  }, [urlError, urlVerified]);
+
+  function getAuthOrigin(): string {
+    if (typeof window !== "undefined") {
+      return window.location.origin;
+    }
+    return process.env.NEXT_PUBLIC_APP_URL || "https://useeventic.vercel.app";
+  }
 
   async function handleGoogleAuth() {
     setError(null);
+    setMessage(null);
     if (supabaseReady) {
       const supabase = createClient();
       if (!supabase) return;
       setLoading(true);
-      const { error: oauthErr } = await supabase.auth.signInWithOAuth({
-        provider: "google",
-        options: {
-          redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(
-            safeNext
-          )}`,
-        },
-      });
-      if (oauthErr) {
-        setError(oauthErr.message);
+      try {
+        const redirectTo = `${getAuthOrigin()}/auth/callback?next=${encodeURIComponent(
+          safeNext
+        )}`;
+        const { data, error: oauthErr } = await supabase.auth.signInWithOAuth({
+          provider: "google",
+          options: {
+            redirectTo,
+            queryParams: {
+              access_type: "offline",
+              prompt: "select_account",
+            },
+          },
+        });
+        if (oauthErr) {
+          if (
+            oauthErr.message.toLowerCase().includes("provider is not enabled") ||
+            oauthErr.message.toLowerCase().includes("unsupported provider")
+          ) {
+            setError(
+              "Google Sign-In is not enabled in Supabase Auth yet. Enable Google under Supabase → Authentication → Providers, or sign up with email below."
+            );
+          } else {
+            setError(oauthErr.message);
+          }
+          setLoading(false);
+          return;
+        }
+        if (data?.url) {
+          window.location.href = data.url;
+        }
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Could not start Google Sign-In.");
         setLoading(false);
       }
       return;
     }
 
-    // Local mode Google account dialog
     setMode("google_local");
   }
 
@@ -86,64 +137,104 @@ function LoginContent() {
         if (!supabase) return;
 
         if (mode === "signup") {
-          const { error: signUpError } = await supabase.auth.signUp({
+          const emailRedirectTo = `${getAuthOrigin()}/auth/callback?next=${encodeURIComponent(
+            safeNext
+          )}`;
+          const { data, error: signUpError } = await supabase.auth.signUp({
             email,
             password,
             options: {
-              data: { full_name: fullName, phone },
-              emailRedirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(
-                safeNext
-              )}`,
+              data: {
+                full_name: fullName.trim(),
+                phone: phone.trim(),
+                account_type: "host",
+              },
+              emailRedirectTo,
             },
           });
           if (signUpError) throw signUpError;
+
+          // If Supabase auto-confirmed (email confirmation off), go straight to Host Dashboard
+          if (data.session) {
+            await supabase.rpc("sync_verified_host_account", {
+              p_full_name: fullName.trim(),
+              p_phone: phone.trim(),
+            });
+            router.push(safeNext);
+            router.refresh();
+            return;
+          }
+
+          setMode("check_email");
           setMessage(
-            "Verification link sent to your email. Click the link in your inbox to activate your account and continue."
+            `We sent a host verification link to ${email}. Click that link in your email to verify your host account and open your dashboard.`
           );
           return;
         }
 
-        const { error: signInError } = await supabase.auth.signInWithPassword({
-          email,
-          password,
-        });
-        if (signInError) throw signInError;
+        const { data: signInData, error: signInError } =
+          await supabase.auth.signInWithPassword({
+            email,
+            password,
+          });
+        if (signInError) {
+          if (signInError.message.toLowerCase().includes("email not confirmed")) {
+            setMode("check_email");
+            setMessage(
+              `Your email (${email}) hasn't been verified yet. Click the verification link in your inbox or resend it below.`
+            );
+            return;
+          }
+          throw signInError;
+        }
+
+        if (signInData.user) {
+          await supabase.rpc("sync_verified_host_account", {
+            p_full_name: (signInData.user.user_metadata?.full_name as string) || null,
+            p_phone: (signInData.user.user_metadata?.phone as string) || null,
+          });
+        }
+
         router.push(safeNext);
         router.refresh();
         return;
       }
 
-      // Local / Resend email-verification auth flow saved against DB
+      // Local dev mode (no OTP — verification link only)
       if (mode === "signup") {
         const res = await fetch("/api/auth/signup", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ fullName, email, phone, password }),
+          body: JSON.stringify({ fullName, email, phone, password, next: safeNext }),
         });
         const data = await res.json();
-        if (!res.ok) throw new Error(data.error || "Could not create account.");
+        if (!res.ok) throw new Error(data.error || "Could not create host account.");
 
-        setDevCodeHint(data.devVerificationCode || null);
-        setMode("verify");
-        setMessage(`Enter the 6-digit verification code for ${email} below.`);
+        setLocalVerifyUrl(data.verificationUrl || null);
+        setMode("check_email");
+        setMessage(
+          `Your host verification link for ${email} is ready. Click it to verify your account and enter your Host Dashboard.`
+        );
         return;
       }
 
       const res = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify({ email, password, next: safeNext }),
       });
       const data = await res.json();
       if (res.status === 403 && data.requiresVerification) {
-        setDevCodeHint(data.devVerificationCode || null);
-        setMode("verify");
-        setMessage("Your email isn't verified yet. Enter your 6-digit verification code.");
+        setLocalVerifyUrl(data.verificationUrl || null);
+        setMode("check_email");
+        setMessage("Your host email isn't verified yet. Click the verification link below.");
         return;
       }
       if (!res.ok) throw new Error(data.error || "Sign in failed.");
 
-      router.push(data.user?.role === "admin" && safeNext === "/dashboard" ? "/admin" : safeNext);
+      router.push(
+        data.user?.role === "admin" && safeNext === "/dashboard" ? "/admin" : safeNext
+      );
       router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Authentication failed.");
@@ -152,24 +243,30 @@ function LoginContent() {
     }
   }
 
-  async function handleVerifyCode(e: React.FormEvent) {
-    e.preventDefault();
-    setLoading(true);
+  async function handleResendLink() {
+    if (!email) return;
+    setResending(true);
     setError(null);
     try {
-      const res = await fetch("/api/auth/verify", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, code: verifyCode }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Verification failed.");
-      router.push(safeNext);
-      router.refresh();
+      if (supabaseReady) {
+        const supabase = createClient();
+        if (!supabase) return;
+        const { error: resendErr } = await supabase.auth.resend({
+          type: "signup",
+          email,
+          options: {
+            emailRedirectTo: `${getAuthOrigin()}/auth/callback?next=${encodeURIComponent(
+              safeNext
+            )}`,
+          },
+        });
+        if (resendErr) throw resendErr;
+        setMessage(`A fresh verification link has been sent to ${email}.`);
+      }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Verification failed.");
+      setError(err instanceof Error ? err.message : "Could not resend link right now.");
     } finally {
-      setLoading(false);
+      setResending(false);
     }
   }
 
@@ -189,42 +286,33 @@ function LoginContent() {
       </div>
 
       <div className="w-full max-w-md rounded-[2rem] border border-black/10 bg-white p-8 shadow-xs">
-        {mode === "verify" ? (
-          <form onSubmit={handleVerifyCode} className="space-y-4">
-            <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#AF390A]/10 text-[#AF390A]">
-              <Mail className="h-5 w-5" />
+        {mode === "check_email" ? (
+          <div className="space-y-4">
+            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#AF390A]/10 text-[#AF390A]">
+              <Mail className="h-6 w-6" />
             </div>
-            <h1 className="font-display text-3xl font-semibold">Verify your email</h1>
-            <p className="text-sm text-[#6B4A38]">
-              {message || `Enter the 6-digit code sent to ${email}.`}
+            <h1 className="font-display text-3xl font-semibold">Check your email</h1>
+            <p className="text-sm leading-relaxed text-[#6B4A38]">
+              {message ||
+                `We sent a verification link to ${email}. Click the link in your email to verify your host account and open your dashboard.`}
             </p>
 
-            {devCodeHint && (
-              <div className="rounded-2xl border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-950">
-                <p className="font-bold">Local Verification Code</p>
+            {localVerifyUrl && (
+              <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-950">
+                <p className="font-bold">Local Dev Verification Link</p>
                 <p className="mt-1">
-                  Your verification code is{" "}
-                  <strong className="font-mono text-sm tracking-widest">
-                    {devCodeHint}
-                  </strong>
-                  . When Supabase Auth is connected, real email verification links are sent
-                  automatically with no custom domain needed.
+                  Click below to simulate clicking the email verification link on localhost:
                 </p>
+                <a
+                  href={localVerifyUrl}
+                  className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-[#AF390A] px-4 py-2 font-bold text-white hover:bg-[#7A2707]"
+                >
+                  <CheckCircle2 className="h-3.5 w-3.5" />
+                  Verify Host Account &amp; Open Dashboard
+                  <ExternalLink className="h-3 w-3" />
+                </a>
               </div>
             )}
-
-            <div>
-              <label className="block text-xs font-bold">6-Digit Code</label>
-              <input
-                required
-                inputMode="numeric"
-                maxLength={6}
-                value={verifyCode}
-                onChange={(e) => setVerifyCode(e.target.value)}
-                placeholder="123456"
-                className="mt-1.5 w-full rounded-xl border border-black/15 px-4 py-3 text-center font-mono text-lg font-bold tracking-[0.35em] outline-none focus:border-[#AF390A]"
-              />
-            </div>
 
             {error && (
               <p className="rounded-xl bg-red-50 px-3 py-2 text-xs font-medium text-red-700">
@@ -232,22 +320,35 @@ function LoginContent() {
               </p>
             )}
 
-            <button
-              type="submit"
-              disabled={loading}
-              className="flex w-full items-center justify-center gap-2 rounded-full bg-[#AF390A] px-6 py-3.5 text-sm font-bold text-white hover:bg-[#7A2707] disabled:opacity-60"
-            >
-              <CheckCircle2 className="h-4 w-4" />
-              {loading ? "Verifying..." : "Verify & Continue"}
-            </button>
-          </form>
+            <div className="flex flex-col gap-2.5 pt-2">
+              {supabaseReady && (
+                <button
+                  type="button"
+                  disabled={resending}
+                  onClick={handleResendLink}
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-full border border-black/15 px-5 py-3 text-xs font-bold text-[#22130C] hover:bg-black/5 disabled:opacity-60"
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${resending ? "animate-spin" : ""}`} />
+                  {resending ? "Sending..." : "Resend Verification Link"}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setMode("signin");
+                  setError(null);
+                }}
+                className="w-full rounded-full bg-[#22130C] px-5 py-3 text-xs font-bold text-white hover:bg-[#AF390A]"
+              >
+                Already clicked the link? Sign In
+              </button>
+            </div>
+          </div>
         ) : mode === "google_local" ? (
           <form onSubmit={handleLocalGoogleSubmit} className="space-y-4">
             <h1 className="font-display text-2xl font-semibold">Continue with Google</h1>
             <p className="text-xs text-[#6B4A38]">
-              Enter your Google account details to register and save your profile to the database
-              (when Supabase Google OAuth is configured in production, this redirects directly to
-              Google).
+              Local dev Google sign-in. In live mode this redirects directly to Google.
             </p>
             <div>
               <label className="block text-xs font-semibold">Google Full Name</label>
@@ -299,12 +400,12 @@ function LoginContent() {
               Host Account
             </div>
             <h1 className="mt-2 font-display text-3xl font-semibold">
-              {mode === "signin" ? "Sign in to your account" : "Create your host account"}
+              {mode === "signin" ? "Sign in to Host Dashboard" : "Create your host account"}
             </h1>
             <p className="mt-1 text-sm text-[#6B4A38]">
               {mode === "signin"
-                ? "Access your event website, guest list, gifts, and automatic bank payouts."
-                : "Create an account to launch your event site. Guests never need an account to RSVP or send gifts."}
+                ? "Sign in to set up your event, manage guests, gifts, and automatic bank payouts."
+                : "Create your verified host account. Guests never need an account to RSVP or send gifts."}
             </p>
 
             {/* Google OAuth Button */}
@@ -312,7 +413,7 @@ function LoginContent() {
               type="button"
               disabled={loading}
               onClick={handleGoogleAuth}
-              className="mt-6 flex w-full items-center justify-center gap-2.5 rounded-full border border-black/15 bg-white px-5 py-3 text-sm font-bold text-[#22130C] transition hover:bg-neutral-50"
+              className="mt-6 flex w-full items-center justify-center gap-2.5 rounded-full border border-black/15 bg-white px-5 py-3 text-sm font-bold text-[#22130C] transition hover:bg-neutral-50 disabled:opacity-60"
             >
               <svg className="h-4 w-4" viewBox="0 0 24 24" aria-hidden="true">
                 <path
@@ -414,19 +515,20 @@ function LoginContent() {
                   ? "Please wait..."
                   : mode === "signin"
                   ? "Sign In"
-                  : "Create Account & Verify Email"}
+                  : "Create Host Account"}
               </button>
             </form>
 
             <div className="mt-6 text-center text-xs text-[#6B4A38]">
               {mode === "signin" ? (
                 <>
-                  Don&apos;t have an account yet?{" "}
+                  Don&apos;t have a host account yet?{" "}
                   <button
                     type="button"
                     onClick={() => {
                       setMode("signup");
                       setError(null);
+                      setMessage(null);
                     }}
                     className="font-bold text-[#AF390A] hover:underline"
                   >
@@ -435,12 +537,13 @@ function LoginContent() {
                 </>
               ) : (
                 <>
-                  Already have an account?{" "}
+                  Already have a host account?{" "}
                   <button
                     type="button"
                     onClick={() => {
                       setMode("signin");
                       setError(null);
+                      setMessage(null);
                     }}
                     className="font-bold text-[#AF390A] hover:underline"
                   >

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { verifyPaystackWebhookSignature } from "@/lib/paystack";
-import { markReferencePaid } from "@/lib/store";
+import { verifyAndFulfillPayment } from "@/lib/payment-recovery";
 
 export async function POST(request: Request) {
   const rawBody = await request.text();
@@ -17,7 +17,7 @@ export async function POST(request: Request) {
     };
 
     if (payload.event === "charge.success" && payload.data?.reference) {
-      await markReferencePaid(payload.data.reference);
+      await verifyAndFulfillPayment(payload.data.reference);
     }
 
     return NextResponse.json({ received: true });

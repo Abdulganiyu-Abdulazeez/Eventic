@@ -205,9 +205,46 @@ export interface EventRecord {
   enableOutfitBooking: boolean;
   planTier: PlanTier;
   paymentStatus: "pending" | "paid";
+  paystackReference?: string;
   isPublished: boolean;
   isDemo?: boolean;
   createdAt: string;
+}
+
+export type PaymentTransactionKind =
+  | "event_checkout"
+  | "cash_gift"
+  | "wishlist_cash"
+  | "aso_ebi";
+
+export type PaymentTransactionStatus =
+  | "pending"
+  | "verifying"
+  | "verified"
+  | "failed";
+
+export interface PaymentTransactionRecord {
+  id: string;
+  reference: string;
+  kind: PaymentTransactionKind;
+  status: PaymentTransactionStatus;
+  expectedAmountNgn: number;
+  paidAmountNgn?: number;
+  currency: string;
+  hostUserId?: string;
+  customerEmail: string;
+  eventSlug?: string;
+  payload: Record<string, unknown>;
+  paystackStatus?: string;
+  paystackTransactionId?: string;
+  verificationAttempts: number;
+  lastError?: string;
+  fulfilledEntityId?: string;
+  fulfilledSlug?: string;
+  verifiedAt?: string;
+  fulfilledAt?: string;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface FullEventBundle {
@@ -269,7 +306,7 @@ export function getPricingPlans(settings?: PlatformSettings): PricingPlan[] {
       priceNgn: settings?.celebrationPriceNgn ?? 20000,
       summary: "For birthdays, dinners, naming ceremonies, and intimate parties.",
       features: [
-        "Personal event link (/e/your-event)",
+        "Personal event link (/your-hashtag)",
         "Seat reservation with door check-in codes (up to 250 guests)",
         "Gift wishlist plus guest off-list photo uploads",
         "Instant cash gifts and date pledges straight to your bank",
