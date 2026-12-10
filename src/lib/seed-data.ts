@@ -1,5 +1,6 @@
 import { hashPassword } from "./session";
 import type {
+  DiscountCodeRecord,
   FullEventBundle,
   HostAccount,
   PaymentTransactionRecord,
@@ -13,6 +14,7 @@ export interface SeedDatabaseShape {
   users: UserAccount[];
   settings: PlatformSettings;
   paymentTransactions?: PaymentTransactionRecord[];
+  discountCodes?: DiscountCodeRecord[];
 }
 
 export function createSeedDatabase(): SeedDatabaseShape {
