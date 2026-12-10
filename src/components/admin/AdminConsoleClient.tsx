@@ -9,10 +9,14 @@ import {
   CheckCircle2,
   Copy,
   ExternalLink,
+  Eye,
+  EyeOff,
+  Lock,
   Plus,
   Save,
   Settings,
   Shield,
+  ShieldCheck,
   Tag,
   Trash2,
   UserCheck,
@@ -20,6 +24,8 @@ import {
 } from "lucide-react";
 import {
   formatNgn,
+  type AdminAccountRecord,
+  type AdminRoleLevel,
   type DiscountCodeRecord,
   type DiscountPlanTarget,
   type DiscountType,
@@ -34,25 +40,38 @@ import { formatDiscountLabel, formatDiscountScope } from "@/lib/discounts";
 import { deriveEventPalette } from "@/lib/theme-engine";
 import { LogoutButton } from "@/components/LogoutButton";
 
-type AdminTab = "hosts" | "events" | "discounts" | "settings";
+type AdminTab = "hosts" | "events" | "discounts" | "admins" | "settings";
 
 export function AdminConsoleClient({
   initialEvents,
   initialHosts,
   initialSettings,
   initialDiscountCodes = [],
+  initialAdmins = [],
+  initialTab = "hosts",
 }: {
   initialEvents: FullEventBundle[];
   initialHosts: HostAccount[];
   initialSettings: PlatformSettings;
   initialDiscountCodes?: DiscountCodeRecord[];
+  initialAdmins?: AdminAccountRecord[];
+  initialTab?: AdminTab;
 }) {
-  const [tab, setTab] = useState<AdminTab>("hosts");
+  const [tab, setTab] = useState<AdminTab>(initialTab);
   const [events, setEvents] = useState<FullEventBundle[]>(initialEvents);
   const [hosts, setHosts] = useState<HostAccount[]>(initialHosts);
   const [settings, setSettings] = useState<PlatformSettings>(initialSettings);
   const [discountCodes, setDiscountCodes] =
     useState<DiscountCodeRecord[]>(initialDiscountCodes);
+  const [admins, setAdmins] = useState<AdminAccountRecord[]>(initialAdmins);
+
+  // Add new admin form state
+  const [adminFullName, setAdminFullName] = useState("");
+  const [adminEmail, setAdminEmail] = useState("");
+  const [adminPassword, setAdminPassword] = useState("");
+  const [showAdminPassword, setShowAdminPassword] = useState(false);
+  const [adminRoleLevel, setAdminRoleLevel] = useState<AdminRoleLevel>("admin");
+  const [adminFormError, setAdminFormError] = useState<string | null>(null);
 
   // Discount creation form state
   const [discCode, setDiscCode] = useState("");
@@ -97,6 +116,93 @@ export function AdminConsoleClient({
       if (Array.isArray(data.discountCodes)) {
         setDiscountCodes(data.discountCodes);
       }
+      if (Array.isArray(data.admins)) {
+        setAdmins(data.admins);
+      }
+    }
+  }
+
+  async function handleAddAdmin(e: React.FormEvent) {
+    e.preventDefault();
+    setAdminFormError(null);
+    if (!adminEmail.trim() || !adminEmail.includes("@")) {
+      setAdminFormError("Enter a valid admin email address.");
+      return;
+    }
+    if (adminPassword && adminPassword.length < 6) {
+      setAdminFormError("Password must be at least 6 characters.");
+      return;
+    }
+
+    setBusy(true);
+    try {
+      const res = await fetch("/api/admin/admins", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          fullName: adminFullName.trim() || adminEmail.split("@")[0],
+          email: adminEmail.trim().toLowerCase(),
+          password: adminPassword || undefined,
+          roleLevel: adminRoleLevel,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setAdminFormError(data.error || "Could not add admin.");
+        return;
+      }
+      setAdminFullName("");
+      setAdminEmail("");
+      setAdminPassword("");
+      setAdminRoleLevel("admin");
+      await refreshAll();
+      notify(`Admin access granted to ${data.admin.email}.`);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleToggleAdminStatus(item: AdminAccountRecord) {
+    setBusy(true);
+    try {
+      const nextStatus = item.status === "active" ? "revoked" : "active";
+      const res = await fetch("/api/admin/admins", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: item.id, status: nextStatus }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        notify(data.error || "Could not update admin status.");
+        return;
+      }
+      await refreshAll();
+      notify(
+        nextStatus === "revoked"
+          ? `Revoked admin access for ${item.email}.`
+          : `Reactivated admin access for ${item.email}.`
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleRemoveAdmin(item: AdminAccountRecord) {
+    setBusy(true);
+    try {
+      const res = await fetch(
+        `/api/admin/admins?id=${encodeURIComponent(item.id)}`,
+        { method: "DELETE" }
+      );
+      const data = await res.json();
+      if (!res.ok) {
+        notify(data.error || "Could not remove admin.");
+        return;
+      }
+      await refreshAll();
+      notify(`Removed ${item.email} from admins.`);
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -432,6 +538,7 @@ export function AdminConsoleClient({
               { id: "hosts", label: "Host Signups", icon: Users, count: hosts.length },
               { id: "events", label: "Hosted Events", icon: Calendar, count: events.length },
               { id: "discounts", label: "Discount Codes", icon: Tag, count: discountCodes.length },
+              { id: "admins", label: "Manage Admins", icon: ShieldCheck, count: admins.length },
               { id: "settings", label: "General Settings", icon: Settings },
             ].map((item) => {
               const Icon = item.icon;
@@ -1119,7 +1226,213 @@ export function AdminConsoleClient({
           </div>
         )}
 
-        {/* ================= TAB 4: GENERAL SETTINGS ================= */}
+        {/* ================= TAB 4: MANAGE ADMINS ================= */}
+        {tab === "admins" && (
+          <div className="mt-6 grid gap-6 lg:grid-cols-12">
+            {/* Add New Admin Form */}
+            <form
+              onSubmit={handleAddAdmin}
+              className="space-y-4 rounded-3xl border border-black/10 bg-white p-6 lg:col-span-5"
+            >
+              <div>
+                <h2 className="font-display text-2xl font-semibold">Add New Admin</h2>
+                <p className="mt-1 text-xs text-neutral-500">
+                  Create a new admin account with a password so they can sign in at{" "}
+                  <span className="font-mono">/admin/login</span> immediately, or leave
+                  password blank to promote an existing user.
+                </p>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold">Full Name *</label>
+                <input
+                  required
+                  value={adminFullName}
+                  onChange={(e) => setAdminFullName(e.target.value)}
+                  placeholder="Operations Manager"
+                  className="mt-1.5 w-full rounded-xl border border-black/15 px-3.5 py-2.5 text-sm outline-none focus:border-[#171412]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold">Admin Email *</label>
+                <input
+                  type="email"
+                  required
+                  value={adminEmail}
+                  onChange={(e) => setAdminEmail(e.target.value)}
+                  placeholder="partner@eventic.ng"
+                  className="mt-1.5 w-full rounded-xl border border-black/15 px-3.5 py-2.5 text-sm outline-none focus:border-[#171412]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold">Admin Role</label>
+                <div className="mt-1.5 grid grid-cols-2 gap-2">
+                  {(
+                    [
+                      ["admin", "Admin"],
+                      ["super_admin", "Super Admin"],
+                    ] as [AdminRoleLevel, string][]
+                  ).map(([level, label]) => (
+                    <button
+                      key={level}
+                      type="button"
+                      onClick={() => setAdminRoleLevel(level)}
+                      className={`rounded-xl border py-2 text-xs font-bold transition ${
+                        adminRoleLevel === level
+                          ? "border-[#171412] bg-[#171412] text-white"
+                          : "border-black/15 text-neutral-700 hover:bg-neutral-50"
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold">
+                  Initial Password{" "}
+                  <span className="font-normal text-neutral-500">
+                    (required for new accounts; optional to promote existing user)
+                  </span>
+                </label>
+                <div className="relative mt-1.5">
+                  <input
+                    type={showAdminPassword ? "text" : "password"}
+                    minLength={6}
+                    value={adminPassword}
+                    onChange={(e) => setAdminPassword(e.target.value)}
+                    placeholder="At least 6 characters"
+                    className="w-full rounded-xl border border-black/15 px-3.5 py-2.5 pr-11 text-sm outline-none focus:border-[#171412]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowAdminPassword((v) => !v)}
+                    aria-label={showAdminPassword ? "Hide password" : "Show password"}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 rounded-lg p-1 text-neutral-500 hover:bg-neutral-100 hover:text-neutral-900"
+                  >
+                    {showAdminPassword ? (
+                      <EyeOff className="h-4 w-4" />
+                    ) : (
+                      <Eye className="h-4 w-4" />
+                    )}
+                  </button>
+                </div>
+              </div>
+
+              {adminFormError && (
+                <p className="rounded-xl bg-red-50 px-3 py-2 text-xs font-semibold text-red-700">
+                  {adminFormError}
+                </p>
+              )}
+
+              <button
+                type="submit"
+                disabled={busy}
+                className="flex w-full items-center justify-center gap-2 rounded-full bg-[#171412] px-5 py-3 text-xs font-bold text-white transition hover:bg-neutral-800 disabled:opacity-60"
+              >
+                <Plus className="h-4 w-4" />
+                {busy ? "Saving..." : "Add Admin Account"}
+              </button>
+            </form>
+
+            {/* Authorized Administrators List */}
+            <div className="rounded-3xl border border-black/10 bg-white p-6 lg:col-span-7">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="font-display text-2xl font-semibold">
+                    Authorized Admins ({admins.length})
+                  </h2>
+                  <p className="mt-0.5 text-xs text-neutral-500">
+                    Synced with Supabase Auth &amp;{" "}
+                    <span className="font-mono">admin_accounts</span>. Every admin signs in
+                    at <span className="font-mono">/admin/login</span> and can reset their
+                    password via 6-digit email OTP.
+                  </p>
+                </div>
+              </div>
+
+              <div className="mt-5 space-y-3">
+                {admins.map((adm) => (
+                  <div
+                    key={adm.id}
+                    className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-black/10 bg-[#FAF9F7] p-4"
+                  >
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm font-bold text-[#171412]">
+                          {adm.fullName}
+                        </span>
+                        <span
+                          className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase ${
+                            adm.roleLevel === "super_admin"
+                              ? "bg-[#171412] text-white"
+                              : "bg-black/5 text-neutral-700"
+                          }`}
+                        >
+                          {adm.isDefault
+                            ? "Default Super Admin"
+                            : adm.roleLevel === "super_admin"
+                            ? "Super Admin"
+                            : "Admin"}
+                        </span>
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
+                            adm.status === "active"
+                              ? "bg-emerald-100 text-emerald-800"
+                              : "bg-red-100 text-red-700"
+                          }`}
+                        >
+                          {adm.status}
+                        </span>
+                      </div>
+                      <p className="mt-1 font-mono text-xs text-neutral-600">
+                        {adm.email}
+                      </p>
+                      <p className="mt-0.5 text-[11px] text-neutral-500">
+                        Added by {adm.addedByEmail || "system"} ·{" "}
+                        {new Date(adm.createdAt).toLocaleDateString()}
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      {adm.isDefault ? (
+                        <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-[11px] font-bold text-emerald-800">
+                          <Lock className="h-3 w-3" />
+                          Protected
+                        </span>
+                      ) : (
+                        <>
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => handleToggleAdminStatus(adm)}
+                            className="rounded-full border border-black/15 bg-white px-3.5 py-1.5 text-xs font-bold hover:bg-neutral-100"
+                          >
+                            {adm.status === "active" ? "Revoke" : "Reactivate"}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => handleRemoveAdmin(adm)}
+                            className="rounded-full border border-red-200 bg-red-50 p-2 text-red-700 hover:bg-red-100"
+                            aria-label={`Remove ${adm.email}`}
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ================= TAB 5: GENERAL SETTINGS ================= */}
         {tab === "settings" && (
           <form onSubmit={handleSaveSettings} className="mt-6 grid gap-6 lg:grid-cols-12">
             <div className="space-y-6 rounded-2xl border border-black/10 bg-white p-6 lg:col-span-8">
