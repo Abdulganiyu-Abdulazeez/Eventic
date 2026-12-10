@@ -39,8 +39,8 @@ import {
   type RsvpRecord,
 } from "@/lib/types";
 import { deriveEventPalette } from "@/lib/theme-engine";
+import { startDirectCheckout } from "@/lib/checkout-client";
 import { EventCursorEffect } from "@/components/event/EventCursorEffect";
-import { PaystackCheckoutModal } from "@/components/PaystackCheckoutModal";
 
 function useCountdown(targetIso: string) {
   const [now, setNow] = useState<number | null>(null);
@@ -203,16 +203,7 @@ export function PublicEventSite({
   const [rsvpBusy, setRsvpBusy] = useState(false);
   const [confirmedRsvp, setConfirmedRsvp] = useState<RsvpRecord | null>(null);
 
-  const [paystackConfig, setPaystackConfig] = useState<{
-    open: boolean;
-    title: string;
-    subtitle: string;
-    email: string;
-    amountNgn: number;
-    prefix: string;
-    pendingAction?: { endpoint: string; body: Record<string, unknown>; successMessage: string };
-    onPaid: (ref: string) => Promise<void>;
-  } | null>(null);
+  const [outfitBusy, setOutfitBusy] = useState(false);
 
   // Handle return redirect from hosted payment page (?reference=EVT_...)
   // Automatically retries verification directly against server + Paystack verify endpoint
@@ -440,7 +431,7 @@ export function PublicEventSite({
     }
   }
 
-  function handlePayGiftCashValue(e: React.FormEvent) {
+  async function handlePayGiftCashValue(e: React.FormEvent) {
     e.preventDefault();
     if (!selectedGift) return;
     const amount = Number(pledgeCashAmount) || selectedGift.estimatedPriceNgn;
@@ -457,23 +448,34 @@ export function PublicEventSite({
       isAnonymous: pledgeAnon,
       paymentStatus: "paid",
     };
-    setPaystackConfig({
-      open: true,
-      title: `Gift value: ${giftRef.title}`,
-      subtitle: bundle.event.title,
-      email: pledgeEmail || "guest@eventic.ng",
-      amountNgn: amount,
-      prefix: "EVT_GIFT",
-      pendingAction: {
-        endpoint: `/api/events/${bundle.event.slug}/gifts/pledge`,
-        body: pledgeBody,
-        successMessage: `Cash value for "${giftRef.title}" confirmed!`,
-      },
-      onPaid: async (reference) => {
+
+    setPledgeBusy(true);
+    try {
+      const result = await startDirectCheckout({
+        email: pledgeEmail || "guest@eventic.ng",
+        amountNgn: amount,
+        eventSlug: bundle.event.slug,
+        prefix: "EVT_GIFT",
+        kind: "wishlist_cash",
+        payload: pledgeBody,
+        returnTo: `/${bundle.event.slug}`,
+        onBeforeRedirect: (ref) => {
+          sessionStorage.setItem(
+            `eventic_pending_guest_${ref}`,
+            JSON.stringify({
+              endpoint: `/api/events/${bundle.event.slug}/gifts/pledge`,
+              body: pledgeBody,
+              successMessage: `Cash value for "${giftRef.title}" confirmed!`,
+            })
+          );
+        },
+      });
+
+      if (!result.redirected) {
         await fetch(`/api/events/${bundle.event.slug}/gifts/pledge`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ ...pledgeBody, paystackReference: reference }),
+          body: JSON.stringify({ ...pledgeBody, paystackReference: result.reference }),
         });
         await refreshEvent();
         setSelectedGift(null);
@@ -481,8 +483,12 @@ export function PublicEventSite({
         setPledgePhone("");
         setPledgeEmail("");
         showToast(`Cash value for "${giftRef.title}" confirmed.`);
-      },
-    });
+      }
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Could not start online checkout.");
+    } finally {
+      setPledgeBusy(false);
+    }
   }
 
   async function handleCustomPhotoUpload(file: File) {
@@ -553,23 +559,33 @@ export function PublicEventSite({
         message: cashMessage,
         paymentStatus: "paid",
       };
-      setPaystackConfig({
-        open: true,
-        title: `Cash Gift for ${bundle.event.celebrantNames}`,
-        subtitle: bundle.event.hashtag,
-        email: cashEmail || "guest@eventic.ng",
-        amountNgn: amount,
-        prefix: "EVT_CASH",
-        pendingAction: {
-          endpoint: `/api/events/${bundle.event.slug}/cash-gifts`,
-          body: cashBody,
-          successMessage: `Thank you, ${cashName}! Your cash gift of ${formatNgn(amount)} is confirmed.`,
-        },
-        onPaid: async (reference) => {
+      setCashBusy(true);
+      try {
+        const result = await startDirectCheckout({
+          email: cashEmail || "guest@eventic.ng",
+          amountNgn: amount,
+          eventSlug: bundle.event.slug,
+          prefix: "EVT_CASH",
+          kind: "cash_gift",
+          payload: cashBody,
+          returnTo: `/${bundle.event.slug}`,
+          onBeforeRedirect: (ref) => {
+            sessionStorage.setItem(
+              `eventic_pending_guest_${ref}`,
+              JSON.stringify({
+                endpoint: `/api/events/${bundle.event.slug}/cash-gifts`,
+                body: cashBody,
+                successMessage: `Thank you, ${cashName}! Your cash gift of ${formatNgn(amount)} is confirmed.`,
+              })
+            );
+          },
+        });
+
+        if (!result.redirected) {
           await fetch(`/api/events/${bundle.event.slug}/cash-gifts`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ ...cashBody, paystackReference: reference }),
+            body: JSON.stringify({ ...cashBody, paystackReference: result.reference }),
           });
           await refreshEvent();
           setCashDoneMsg(
@@ -579,8 +595,12 @@ export function PublicEventSite({
           setCashEmail("");
           setCashPhone("");
           setCashMessage("");
-        },
-      });
+        }
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : "Could not start online payment.");
+      } finally {
+        setCashBusy(false);
+      }
       return;
     }
 
@@ -626,7 +646,7 @@ export function PublicEventSite({
     setOutfitQty(1);
   }
 
-  function handleBookOutfitSubmit(e: React.FormEvent) {
+  async function handleBookOutfitSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!selectedOutfit || !outfitGuestName.trim() || !outfitGuestPhone.trim()) return;
 
@@ -643,23 +663,33 @@ export function PublicEventSite({
       paymentStatus: "paid",
     };
 
-    setPaystackConfig({
-      open: true,
-      title: targetOutfit.name,
-      subtitle: `${outfitQty}× (${outfitSize}) · ${bundle.event.hashtag}`,
-      email: outfitGuestEmail || "guest@eventic.ng",
-      amountNgn: total,
-      prefix: "EVT_ASO",
-      pendingAction: {
-        endpoint: `/api/events/${bundle.event.slug}/outfits/order`,
-        body: orderBody,
-        successMessage: `Outfit booked: ${targetOutfit.name}!`,
-      },
-      onPaid: async (reference) => {
+    setOutfitBusy(true);
+    try {
+      const result = await startDirectCheckout({
+        email: outfitGuestEmail || "guest@eventic.ng",
+        amountNgn: total,
+        eventSlug: bundle.event.slug,
+        prefix: "EVT_ASO",
+        kind: "aso_ebi",
+        payload: orderBody,
+        returnTo: `/${bundle.event.slug}`,
+        onBeforeRedirect: (ref) => {
+          sessionStorage.setItem(
+            `eventic_pending_guest_${ref}`,
+            JSON.stringify({
+              endpoint: `/api/events/${bundle.event.slug}/outfits/order`,
+              body: orderBody,
+              successMessage: `Outfit booked: ${targetOutfit.name}!`,
+            })
+          );
+        },
+      });
+
+      if (!result.redirected) {
         await fetch(`/api/events/${bundle.event.slug}/outfits/order`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ ...orderBody, paystackReference: reference }),
+          body: JSON.stringify({ ...orderBody, paystackReference: result.reference }),
         });
         await refreshEvent();
         setSelectedOutfit(null);
@@ -668,8 +698,12 @@ export function PublicEventSite({
         setOutfitGuestPhone("");
         setOutfitDeliveryNote("");
         showToast(`Booked: ${targetOutfit.name}.`);
-      },
-    });
+      }
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Could not start outfit checkout.");
+    } finally {
+      setOutfitBusy(false);
+    }
   }
 
   async function handleRsvpSubmit(e: React.FormEvent) {
@@ -2487,14 +2521,17 @@ export function PublicEventSite({
 
               <button
                 type="submit"
-                className="flex w-full items-center justify-center gap-2 rounded-full py-3.5 text-xs font-bold"
+                disabled={outfitBusy}
+                className="flex w-full items-center justify-center gap-2 rounded-full py-3.5 text-xs font-bold disabled:opacity-60"
                 style={{
                   backgroundColor: palette.accent,
                   color: palette.accentOnText,
                 }}
               >
                 <CreditCard className="h-4 w-4" />
-                Pay {formatNgn(selectedOutfit.priceNgn * outfitQty)}
+                {outfitBusy
+                  ? "Redirecting to checkout..."
+                  : `Pay ${formatNgn(selectedOutfit.priceNgn * outfitQty)}`}
               </button>
             </form>
           </div>
@@ -2545,39 +2582,6 @@ export function PublicEventSite({
         </>
       )}
 
-      {/* ================= PAYSTACK MODAL ================= */}
-      {paystackConfig && (
-        <PaystackCheckoutModal
-          open={paystackConfig.open}
-          title={paystackConfig.title}
-          subtitle={paystackConfig.subtitle}
-          email={paystackConfig.email}
-          amountNgn={paystackConfig.amountNgn}
-          eventSlug={bundle.event.slug}
-          prefix={paystackConfig.prefix}
-          kind={
-            paystackConfig.prefix === "EVT_CASH"
-              ? "cash_gift"
-              : paystackConfig.prefix === "EVT_GIFT"
-              ? "wishlist_cash"
-              : "aso_ebi"
-          }
-          payload={paystackConfig.pendingAction?.body}
-          returnTo={`/${bundle.event.slug}`}
-          onBeforeRedirect={(ref) => {
-            if (paystackConfig.pendingAction) {
-              sessionStorage.setItem(
-                `eventic_pending_guest_${ref}`,
-                JSON.stringify(paystackConfig.pendingAction)
-              );
-            }
-          }}
-          onClose={() => setPaystackConfig(null)}
-          onSuccess={async (ref) => {
-            await paystackConfig.onPaid(ref);
-          }}
-        />
-      )}
     </div>
   );
 }
