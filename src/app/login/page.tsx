@@ -3,27 +3,96 @@
 import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ArrowLeft, CheckCircle2, ExternalLink, Lock, Mail, RefreshCw } from "lucide-react";
+import {
+  ArrowLeft,
+  CheckCircle2,
+  ExternalLink,
+  Eye,
+  EyeOff,
+  KeyRound,
+  Lock,
+  Mail,
+  RefreshCw,
+} from "lucide-react";
 import { createClient, isSupabaseConfigured } from "@/lib/supabase/client";
+
+type AuthMode =
+  | "signin"
+  | "signup"
+  | "check_email"
+  | "google_local"
+  | "forgot_email"
+  | "forgot_reset"
+  | "set_new_password";
+
+function PasswordInput({
+  value,
+  onChange,
+  placeholder,
+  required = true,
+  minLength = 6,
+  autoComplete,
+}: {
+  value: string;
+  onChange: (val: string) => void;
+  placeholder: string;
+  required?: boolean;
+  minLength?: number;
+  autoComplete?: string;
+}) {
+  const [visible, setVisible] = useState(false);
+
+  return (
+    <div className="relative mt-1.5">
+      <input
+        type={visible ? "text" : "password"}
+        required={required}
+        minLength={minLength}
+        autoComplete={autoComplete}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
+        className="w-full rounded-xl border border-black/15 px-4 py-2.5 pr-11 text-sm outline-none focus:border-[#AF390A]"
+      />
+      <button
+        type="button"
+        onClick={() => setVisible((v) => !v)}
+        aria-label={visible ? "Hide password" : "Show password"}
+        className="absolute right-3 top-1/2 -translate-y-1/2 rounded-lg p-1 text-[#6B4A38] transition hover:bg-black/5 hover:text-[#22130C]"
+      >
+        {visible ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+      </button>
+    </div>
+  );
+}
 
 function LoginContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const nextPath = searchParams.get("next") || "/dashboard";
   const safeNext = nextPath.startsWith("/") ? nextPath : "/dashboard";
-  const initialMode = searchParams.get("mode") === "signup" ? "signup" : "signin";
+  const modeParam = searchParams.get("mode");
+  const initialMode: AuthMode =
+    modeParam === "signup"
+      ? "signup"
+      : modeParam === "forgot"
+      ? "forgot_email"
+      : modeParam === "set_new_password"
+      ? "set_new_password"
+      : "signin";
   const urlVerified = searchParams.get("verified") === "1";
   const urlError = searchParams.get("error") || searchParams.get("error_description");
 
   const supabaseReady = isSupabaseConfigured();
 
-  const [mode, setMode] = useState<"signin" | "signup" | "check_email" | "google_local">(
-    initialMode
-  );
+  const [mode, setMode] = useState<AuthMode>(initialMode);
   const [fullName, setFullName] = useState("");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [resetOtp, setResetOtp] = useState("");
+  const [devResetOtp, setDevResetOtp] = useState<string | null>(null);
   const [localVerifyUrl, setLocalVerifyUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [resending, setResending] = useState(false);
@@ -129,6 +198,12 @@ function LoginContent() {
     e.preventDefault();
     setError(null);
     setMessage(null);
+
+    if (mode === "signup" && password !== confirmPassword) {
+      setError("Passwords do not match. Click the eye icon to double-check both fields.");
+      return;
+    }
+
     setLoading(true);
 
     try {
@@ -154,7 +229,6 @@ function LoginContent() {
           });
           if (signUpError) throw signUpError;
 
-          // If Supabase auto-confirmed (email confirmation off), go straight to Host Dashboard
           if (data.session) {
             await supabase.rpc("sync_verified_host_account", {
               p_full_name: fullName.trim(),
@@ -200,7 +274,7 @@ function LoginContent() {
         return;
       }
 
-      // Local dev mode (no OTP — verification link only)
+      // Local dev mode (email verification link only for signup)
       if (mode === "signup") {
         const res = await fetch("/api/auth/signup", {
           method: "POST",
@@ -238,6 +312,134 @@ function LoginContent() {
       router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Authentication failed.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleSendResetOtp(e?: React.FormEvent) {
+    e?.preventDefault();
+    if (!email.trim()) {
+      setError("Enter your account email first.");
+      return;
+    }
+    setError(null);
+    setMessage(null);
+    setLoading(true);
+
+    try {
+      if (supabaseReady) {
+        const supabase = createClient();
+        if (!supabase) return;
+        const { error: resetErr } = await supabase.auth.resetPasswordForEmail(
+          email.trim(),
+          {
+            redirectTo: `${getAuthOrigin()}/auth/callback?next=/login?mode=set_new_password`,
+          }
+        );
+        if (resetErr) throw resetErr;
+        setResetOtp("");
+        setPassword("");
+        setConfirmPassword("");
+        setMode("forgot_reset");
+        setMessage(
+          `We sent a password reset OTP to ${email.trim()}. Enter the OTP and your new password below.`
+        );
+        return;
+      }
+
+      const res = await fetch("/api/auth/forgot-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: email.trim() }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Could not send reset OTP.");
+
+      setDevResetOtp(data.devResetOtp || null);
+      setResetOtp("");
+      setPassword("");
+      setConfirmPassword("");
+      setMode("forgot_reset");
+      setMessage(`Enter the 6-digit OTP sent to ${email.trim()} and choose a new password.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not send password reset OTP.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleVerifyOtpAndResetPassword(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setMessage(null);
+
+    if (password.length < 6) {
+      setError("New password must be at least 6 characters.");
+      return;
+    }
+    if (password !== confirmPassword) {
+      setError("New passwords do not match. Use the eye icon to verify both fields.");
+      return;
+    }
+
+    setLoading(true);
+    try {
+      if (supabaseReady) {
+        const supabase = createClient();
+        if (!supabase) return;
+
+        if (mode === "forgot_reset") {
+          const { error: verifyErr } = await supabase.auth.verifyOtp({
+            email: email.trim(),
+            token: resetOtp.trim(),
+            type: "recovery",
+          });
+          if (verifyErr) {
+            throw new Error(
+              verifyErr.message || "Invalid or expired OTP code. Please check and retry."
+            );
+          }
+        }
+
+        const { error: updateErr } = await supabase.auth.updateUser({
+          password,
+        });
+        if (updateErr) throw updateErr;
+
+        await supabase.rpc("sync_verified_host_account", {
+          p_full_name: null,
+          p_phone: null,
+        });
+
+        setPassword("");
+        setConfirmPassword("");
+        setResetOtp("");
+        router.push("/dashboard");
+        router.refresh();
+        return;
+      }
+
+      const res = await fetch("/api/auth/reset-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: email.trim(),
+          code: resetOtp.trim(),
+          newPassword: password,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Could not update password.");
+
+      setPassword("");
+      setConfirmPassword("");
+      setResetOtp("");
+      setDevResetOtp(null);
+      setMode("signin");
+      setMessage("Password updated! Sign in with your new password below.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not update password.");
     } finally {
       setLoading(false);
     }
@@ -344,6 +546,155 @@ function LoginContent() {
               </button>
             </div>
           </div>
+        ) : mode === "forgot_email" ? (
+          <form onSubmit={handleSendResetOtp} className="space-y-4">
+            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#AF390A]/10 text-[#AF390A]">
+              <KeyRound className="h-6 w-6" />
+            </div>
+            <h1 className="font-display text-3xl font-semibold">Reset your password</h1>
+            <p className="text-sm text-[#6B4A38]">
+              Enter the email linked to your host account and we will send a 6-digit OTP so you
+              can set a new password.
+            </p>
+
+            <div>
+              <label className="block text-xs font-semibold">Account Email</label>
+              <input
+                type="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="you@example.com"
+                className="mt-1.5 w-full rounded-xl border border-black/15 px-4 py-2.5 text-sm outline-none focus:border-[#AF390A]"
+              />
+            </div>
+
+            {error && (
+              <p className="rounded-xl bg-red-50 px-3 py-2 text-xs font-medium text-red-700">
+                {error}
+              </p>
+            )}
+
+            <button
+              type="submit"
+              disabled={loading}
+              className="w-full rounded-full bg-[#AF390A] px-6 py-3.5 text-sm font-bold text-white transition hover:bg-[#7A2707] disabled:opacity-60"
+            >
+              {loading ? "Sending OTP..." : "Send Reset OTP"}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setMode("signin");
+                setError(null);
+                setMessage(null);
+              }}
+              className="w-full text-center text-xs font-semibold text-[#6B4A38] hover:text-[#22130C]"
+            >
+              Back to Sign In
+            </button>
+          </form>
+        ) : mode === "forgot_reset" || mode === "set_new_password" ? (
+          <form onSubmit={handleVerifyOtpAndResetPassword} className="space-y-4">
+            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#AF390A]/10 text-[#AF390A]">
+              <KeyRound className="h-6 w-6" />
+            </div>
+            <h1 className="font-display text-3xl font-semibold">Create new password</h1>
+            <p className="text-sm text-[#6B4A38]">
+              {message ||
+                (mode === "forgot_reset"
+                  ? `Enter the 6-digit OTP sent to ${email} and choose your new password.`
+                  : "Enter and confirm your new password below.")}
+            </p>
+
+            {devResetOtp && mode === "forgot_reset" && (
+              <div className="rounded-2xl border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-950">
+                <p className="font-bold">Local Dev Reset OTP</p>
+                <p className="mt-1">
+                  Your 6-digit reset OTP is{" "}
+                  <strong className="font-mono text-sm tracking-widest">
+                    {devResetOtp}
+                  </strong>
+                </p>
+              </div>
+            )}
+
+            {mode === "forgot_reset" && (
+              <div>
+                <div className="flex items-center justify-between">
+                  <label className="block text-xs font-semibold">6-Digit OTP Code</label>
+                  <button
+                    type="button"
+                    disabled={loading}
+                    onClick={() => handleSendResetOtp()}
+                    className="text-xs font-bold text-[#AF390A] hover:underline"
+                  >
+                    Resend OTP
+                  </button>
+                </div>
+                <input
+                  required
+                  inputMode="numeric"
+                  maxLength={8}
+                  value={resetOtp}
+                  onChange={(e) => setResetOtp(e.target.value)}
+                  placeholder="123456"
+                  className="mt-1.5 w-full rounded-xl border border-black/15 px-4 py-3 text-center font-mono text-lg font-bold tracking-[0.3em] outline-none focus:border-[#AF390A]"
+                />
+              </div>
+            )}
+
+            <div>
+              <label className="block text-xs font-semibold">New Password</label>
+              <PasswordInput
+                value={password}
+                onChange={setPassword}
+                placeholder="At least 6 characters"
+                autoComplete="new-password"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold">Confirm New Password</label>
+              <PasswordInput
+                value={confirmPassword}
+                onChange={setConfirmPassword}
+                placeholder="Re-enter your new password"
+                autoComplete="new-password"
+              />
+            </div>
+
+            {error && (
+              <p className="rounded-xl bg-red-50 px-3 py-2 text-xs font-medium text-red-700">
+                {error}
+              </p>
+            )}
+
+            <button
+              type="submit"
+              disabled={loading}
+              className="w-full rounded-full bg-[#AF390A] px-6 py-3.5 text-sm font-bold text-white transition hover:bg-[#7A2707] disabled:opacity-60"
+            >
+              {loading
+                ? "Updating Password..."
+                : mode === "forgot_reset"
+                ? "Verify OTP & Update Password"
+                : "Update Password"}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setMode("signin");
+                setError(null);
+                setMessage(null);
+              }}
+              className="w-full text-center text-xs font-semibold text-[#6B4A38] hover:text-[#22130C]"
+            >
+              Back to Sign In
+            </button>
+          </form>
         ) : mode === "google_local" ? (
           <form onSubmit={handleLocalGoogleSubmit} className="space-y-4">
             <h1 className="font-display text-2xl font-semibold">Continue with Google</h1>
@@ -483,17 +834,41 @@ function LoginContent() {
               </div>
 
               <div>
-                <label className="block text-xs font-semibold">Password</label>
-                <input
-                  type="password"
-                  required
-                  minLength={6}
+                <div className="flex items-center justify-between">
+                  <label className="block text-xs font-semibold">Password</label>
+                  {mode === "signin" && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMode("forgot_email");
+                        setError(null);
+                        setMessage(null);
+                      }}
+                      className="text-xs font-semibold text-[#AF390A] hover:underline"
+                    >
+                      Forgot password?
+                    </button>
+                  )}
+                </div>
+                <PasswordInput
                   value={password}
-                  onChange={(e) => setPassword(e.target.value)}
+                  onChange={setPassword}
                   placeholder="At least 6 characters"
-                  className="mt-1.5 w-full rounded-xl border border-black/15 px-4 py-2.5 text-sm outline-none focus:border-[#AF390A]"
+                  autoComplete={mode === "signin" ? "current-password" : "new-password"}
                 />
               </div>
+
+              {mode === "signup" && (
+                <div>
+                  <label className="block text-xs font-semibold">Confirm Password</label>
+                  <PasswordInput
+                    value={confirmPassword}
+                    onChange={setConfirmPassword}
+                    placeholder="Re-enter your password"
+                    autoComplete="new-password"
+                  />
+                </div>
+              )}
 
               {error && (
                 <p className="rounded-xl bg-red-50 px-3 py-2 text-xs font-medium text-red-700">
