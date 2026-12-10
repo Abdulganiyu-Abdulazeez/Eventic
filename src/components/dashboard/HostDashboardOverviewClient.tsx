@@ -31,9 +31,9 @@ import {
   type SessionUser,
 } from "@/lib/types";
 import { deriveEventPalette } from "@/lib/theme-engine";
+import { startDirectCheckout } from "@/lib/checkout-client";
 import { LogoutButton } from "@/components/LogoutButton";
 import { TwoColorPicker } from "@/components/TwoColorPicker";
-import { PaystackCheckoutModal } from "@/components/PaystackCheckoutModal";
 
 interface HostDashboardOverviewClientProps {
   session: SessionUser;
@@ -128,7 +128,7 @@ export function HostDashboardOverviewClient({
     settings.defaultSecondaryColor || "#C8A044"
   );
   const [formError, setFormError] = useState<string | null>(null);
-  const [payOpen, setPayOpen] = useState(false);
+  const [checkoutBusy, setCheckoutBusy] = useState(false);
 
   // Discount code state inside Host Primary Setup Modal
   const [discountInput, setDiscountInput] = useState("");
@@ -409,7 +409,41 @@ export function HostDashboardOverviewClient({
       return;
     }
 
-    setPayOpen(true);
+    // Direct checkout straight to Paystack (no intermediate modal)
+    setCheckoutBusy(true);
+    try {
+      const result = await startDirectCheckout({
+        email: session.email,
+        amountNgn: finalAmountNgn,
+        prefix: "EVT_PLAN",
+        kind: "event_checkout",
+        payload: eventSetupPayload,
+        returnTo: "/dashboard",
+        discountCode: appliedDiscount?.valid ? appliedDiscount.code : undefined,
+        metadata: {
+          planTier,
+          eventTitle: title,
+          hashtag,
+          discountCode: appliedDiscount?.valid ? appliedDiscount.code : undefined,
+        },
+      });
+
+      if (!result.redirected) {
+        setSetupOpen(false);
+        if (result.fulfilledSlug) {
+          router.push(`/dashboard/${result.fulfilledSlug}?welcome=1`);
+          return;
+        }
+        await verifyPaymentReference(result.reference);
+      }
+    } catch (err) {
+      setFormError(
+        err instanceof Error
+          ? err.message
+          : "Could not start payment right now. Please try again."
+      );
+      setCheckoutBusy(false);
+    }
   }
 
   function copyGuestLink(slug: string) {
@@ -995,7 +1029,7 @@ export function HostDashboardOverviewClient({
 
                 <button
                   type="submit"
-                  disabled={launchingFree}
+                  disabled={launchingFree || checkoutBusy}
                   className="w-full rounded-full px-6 py-4 text-sm font-bold shadow-md transition hover:opacity-95 disabled:opacity-60"
                   style={{
                     backgroundColor: isFreeDiscount ? "#047857" : palette.accent,
@@ -1004,6 +1038,8 @@ export function HostDashboardOverviewClient({
                 >
                   {launchingFree
                     ? `Launching /${liveGuestSlug}...`
+                    : checkoutBusy
+                    ? "Redirecting to checkout..."
                     : isFreeDiscount
                     ? `Launch /${liveGuestSlug} Free (${appliedDiscount?.code} · ₦0)`
                     : `Pay ${formatNgn(finalAmountNgn)} & Launch /${liveGuestSlug}`}
@@ -1153,35 +1189,6 @@ export function HostDashboardOverviewClient({
         </div>
       )}
 
-      <PaystackCheckoutModal
-        open={payOpen && !isFreeDiscount}
-        title={`${settings.platformName || "Eventic"} ${selectedPlan.name} Plan`}
-        subtitle={`${title || "New Event"} · Guest link /${liveGuestSlug}${
-          appliedDiscount?.code ? ` · Code ${appliedDiscount.code}` : ""
-        }`}
-        email={session.email}
-        amountNgn={finalAmountNgn}
-        prefix="EVT_PLAN"
-        kind="event_checkout"
-        payload={eventSetupPayload}
-        returnTo="/dashboard"
-        metadata={{
-          planTier,
-          eventTitle: title,
-          hashtag,
-          discountCode: appliedDiscount?.valid ? appliedDiscount.code : undefined,
-        }}
-        onClose={() => setPayOpen(false)}
-        onSuccess={async (reference, fulfilledSlug) => {
-          setPayOpen(false);
-          setSetupOpen(false);
-          if (fulfilledSlug) {
-            router.push(`/dashboard/${fulfilledSlug}?welcome=1`);
-            return;
-          }
-          await verifyPaymentReference(reference);
-        }}
-      />
     </div>
   );
 }
