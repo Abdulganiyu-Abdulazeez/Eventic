@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { getCurrentSession } from "@/lib/auth";
 import {
   getPlatformSettings,
+  listDiscountCodes,
   listEvents,
   listHostAccounts,
 } from "@/lib/store";
@@ -18,10 +19,11 @@ export default async function AdminPage() {
     redirect("/dashboard");
   }
 
-  const [events, hosts, settings] = await Promise.all([
+  const [events, hosts, settings, discountCodes] = await Promise.all([
     listEvents(),
     listHostAccounts(),
     getPlatformSettings(),
+    listDiscountCodes(),
   ]);
 
   return (
@@ -29,6 +31,7 @@ export default async function AdminPage() {
       initialEvents={events}
       initialHosts={hosts}
       initialSettings={settings}
+      initialDiscountCodes={discountCodes}
     />
   );
 }

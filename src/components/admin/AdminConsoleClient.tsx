@@ -7,17 +7,22 @@ import {
   Calendar,
   Check,
   CheckCircle2,
+  Copy,
   ExternalLink,
   Plus,
   Save,
   Settings,
   Shield,
+  Tag,
   Trash2,
   UserCheck,
   Users,
 } from "lucide-react";
 import {
   formatNgn,
+  type DiscountCodeRecord,
+  type DiscountPlanTarget,
+  type DiscountType,
   type EventType,
   type FullEventBundle,
   type HostAccount,
@@ -25,24 +30,41 @@ import {
   type PlanTier,
   type PlatformSettings,
 } from "@/lib/types";
+import { formatDiscountLabel, formatDiscountScope } from "@/lib/discounts";
 import { deriveEventPalette } from "@/lib/theme-engine";
 import { LogoutButton } from "@/components/LogoutButton";
 
-type AdminTab = "hosts" | "events" | "settings";
+type AdminTab = "hosts" | "events" | "discounts" | "settings";
 
 export function AdminConsoleClient({
   initialEvents,
   initialHosts,
   initialSettings,
+  initialDiscountCodes = [],
 }: {
   initialEvents: FullEventBundle[];
   initialHosts: HostAccount[];
   initialSettings: PlatformSettings;
+  initialDiscountCodes?: DiscountCodeRecord[];
 }) {
   const [tab, setTab] = useState<AdminTab>("hosts");
   const [events, setEvents] = useState<FullEventBundle[]>(initialEvents);
   const [hosts, setHosts] = useState<HostAccount[]>(initialHosts);
   const [settings, setSettings] = useState<PlatformSettings>(initialSettings);
+  const [discountCodes, setDiscountCodes] =
+    useState<DiscountCodeRecord[]>(initialDiscountCodes);
+
+  // Discount creation form state
+  const [discCode, setDiscCode] = useState("");
+  const [discDesc, setDiscDesc] = useState("");
+  const [discType, setDiscType] = useState<DiscountType>("percentage");
+  const [discValue, setDiscValue] = useState("20");
+  const [discAllPlans, setDiscAllPlans] = useState(true);
+  const [discPlans, setDiscPlans] = useState<PlanTier[]>(["royal"]);
+  const [discMaxUses, setDiscMaxUses] = useState("");
+  const [discExpiresAt, setDiscExpiresAt] = useState("");
+  const [discError, setDiscError] = useState<string | null>(null);
+  const [copiedCodeId, setCopiedCodeId] = useState<string | null>(null);
 
   const [hostFilter, setHostFilter] = useState<"all" | HostSignupStatus>("all");
   const [hostSearch, setHostSearch] = useState("");
@@ -72,6 +94,111 @@ export function AdminConsoleClient({
       setEvents(data.events);
       setHosts(data.hosts);
       setSettings(data.settings);
+      if (Array.isArray(data.discountCodes)) {
+        setDiscountCodes(data.discountCodes);
+      }
+    }
+  }
+
+  function toggleSpecificPlan(plan: PlanTier) {
+    setDiscPlans((prev) =>
+      prev.includes(plan)
+        ? prev.length > 1
+          ? prev.filter((p) => p !== plan)
+          : prev
+        : [...prev, plan]
+    );
+  }
+
+  async function handleCreateDiscount(e: React.FormEvent) {
+    e.preventDefault();
+    setDiscError(null);
+    const val = Number(discValue);
+    if (!discCode.trim()) {
+      setDiscError("Enter a promo code (e.g. LAUNCH50 or VIPFREE).");
+      return;
+    }
+    if (!Number.isFinite(val) || val <= 0) {
+      setDiscError("Enter a valid discount value greater than 0.");
+      return;
+    }
+    if (discType === "percentage" && val > 100) {
+      setDiscError("Percentage discount cannot exceed 100%.");
+      return;
+    }
+
+    setBusy(true);
+    try {
+      const applicablePlans: DiscountPlanTarget[] = discAllPlans
+        ? ["all"]
+        : discPlans.length > 0
+        ? discPlans
+        : ["all"];
+
+      const res = await fetch("/api/admin/discounts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          code: discCode.trim().toUpperCase(),
+          description: discDesc.trim(),
+          discountType: discType,
+          discountValue: val,
+          applicablePlans,
+          maxUses: discMaxUses.trim() ? Number(discMaxUses) : null,
+          expiresAt: discExpiresAt.trim() ? new Date(discExpiresAt).toISOString() : null,
+          isActive: true,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setDiscError(data.error || "Could not create discount code.");
+        return;
+      }
+      setDiscCode("");
+      setDiscDesc("");
+      setDiscMaxUses("");
+      setDiscExpiresAt("");
+      await refreshAll();
+      notify(`Discount code ${data.discountCode.code} created.`);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleToggleDiscountActive(item: DiscountCodeRecord) {
+    setBusy(true);
+    try {
+      const res = await fetch("/api/admin/discounts", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: item.id, isActive: !item.isActive }),
+      });
+      if (res.ok) {
+        await refreshAll();
+        notify(
+          item.isActive
+            ? `Paused discount code ${item.code}.`
+            : `Activated discount code ${item.code}.`
+        );
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleDeleteDiscount(item: DiscountCodeRecord) {
+    setBusy(true);
+    try {
+      const res = await fetch(
+        `/api/admin/discounts?id=${encodeURIComponent(item.id)}`,
+        { method: "DELETE" }
+      );
+      if (res.ok) {
+        await refreshAll();
+        notify(`Deleted discount code ${item.code}.`);
+      }
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -304,6 +431,7 @@ export function AdminConsoleClient({
             {[
               { id: "hosts", label: "Host Signups", icon: Users, count: hosts.length },
               { id: "events", label: "Hosted Events", icon: Calendar, count: events.length },
+              { id: "discounts", label: "Discount Codes", icon: Tag, count: discountCodes.length },
               { id: "settings", label: "General Settings", icon: Settings },
             ].map((item) => {
               const Icon = item.icon;
@@ -664,7 +792,334 @@ export function AdminConsoleClient({
           </div>
         )}
 
-        {/* ================= TAB 3: GENERAL SETTINGS ================= */}
+        {/* ================= TAB 3: DISCOUNT CODES ================= */}
+        {tab === "discounts" && (
+          <div className="mt-6 grid gap-6 lg:grid-cols-12">
+            {/* Create Discount Code Form */}
+            <form
+              onSubmit={handleCreateDiscount}
+              className="space-y-4 rounded-3xl border border-black/10 bg-white p-6 lg:col-span-5"
+            >
+              <div>
+                <h2 className="font-display text-2xl font-semibold">
+                  Create Discount Code
+                </h2>
+                <p className="mt-1 text-xs text-neutral-500">
+                  Set percentage (up to 100% free) or fixed Naira off for all plans or
+                  specific tiers. 100% discounts skip Paystack automatically.
+                </p>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold">Promo Code *</label>
+                <div className="mt-1.5 flex gap-2">
+                  <input
+                    required
+                    value={discCode}
+                    onChange={(e) =>
+                      setDiscCode(e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, ""))
+                    }
+                    placeholder="LAUNCH50 or VIP100"
+                    className="flex-1 rounded-xl border border-black/15 px-3.5 py-2.5 font-mono text-sm font-bold uppercase outline-none focus:border-[#171412]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setDiscCode(
+                        `EVT${Math.random().toString(36).slice(2, 7).toUpperCase()}`
+                      )
+                    }
+                    className="rounded-xl border border-black/15 px-3 py-2 text-xs font-bold hover:bg-neutral-100"
+                  >
+                    Generate
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold">
+                  Internal Description (optional)
+                </label>
+                <input
+                  value={discDesc}
+                  onChange={(e) => setDiscDesc(e.target.value)}
+                  placeholder="Early bird launch or VIP free invite"
+                  className="mt-1.5 w-full rounded-xl border border-black/15 px-3.5 py-2.5 text-sm outline-none focus:border-[#171412]"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold">Discount Type</label>
+                  <div className="mt-1.5 grid grid-cols-2 gap-1.5">
+                    {(
+                      [
+                        ["percentage", "% Off"],
+                        ["fixed", "₦ Fixed"],
+                      ] as [DiscountType, string][]
+                    ).map(([t, label]) => (
+                      <button
+                        key={t}
+                        type="button"
+                        onClick={() => {
+                          setDiscType(t);
+                          setDiscValue(t === "percentage" ? "20" : "5000");
+                        }}
+                        className={`rounded-xl border py-2 text-xs font-bold transition ${
+                          discType === t
+                            ? "border-[#171412] bg-[#171412] text-white"
+                            : "border-black/15 text-neutral-700 hover:bg-neutral-50"
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold">
+                    {discType === "percentage" ? "Percentage (1–100%)" : "Amount Off (₦)"}
+                  </label>
+                  <input
+                    type="number"
+                    required
+                    min={1}
+                    max={discType === "percentage" ? 100 : 1000000}
+                    value={discValue}
+                    onChange={(e) => setDiscValue(e.target.value)}
+                    className="mt-1.5 w-full rounded-xl border border-black/15 px-3.5 py-2 text-sm font-bold outline-none focus:border-[#171412]"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold">Applies To Plans</label>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setDiscAllPlans(true)}
+                    className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
+                      discAllPlans
+                        ? "bg-[#171412] text-white"
+                        : "border border-black/15 bg-white text-neutral-700"
+                    }`}
+                  >
+                    All Plans
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDiscAllPlans(false)}
+                    className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
+                      !discAllPlans
+                        ? "bg-[#171412] text-white"
+                        : "border border-black/15 bg-white text-neutral-700"
+                    }`}
+                  >
+                    Specific Plan(s)
+                  </button>
+                </div>
+
+                {!discAllPlans && (
+                  <div className="mt-2.5 grid grid-cols-3 gap-2">
+                    {(
+                      [
+                        ["celebration", `Basic (${formatNgn(settings.celebrationPriceNgn)})`],
+                        ["royal", `Popular (${formatNgn(settings.royalPriceNgn)})`],
+                        ["grand", `Grand (${formatNgn(settings.grandPriceNgn)})`],
+                      ] as [PlanTier, string][]
+                    ).map(([tier, label]) => {
+                      const selected = discPlans.includes(tier);
+                      return (
+                        <button
+                          key={tier}
+                          type="button"
+                          onClick={() => toggleSpecificPlan(tier)}
+                          className={`rounded-xl border px-2.5 py-2 text-[11px] font-bold transition ${
+                            selected
+                              ? "border-[#AF390A] bg-[#AF390A]/10 text-[#AF390A]"
+                              : "border-black/15 text-neutral-600"
+                          }`}
+                        >
+                          {label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold">
+                    Max Uses (optional)
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    value={discMaxUses}
+                    onChange={(e) => setDiscMaxUses(e.target.value)}
+                    placeholder="Unlimited"
+                    className="mt-1.5 w-full rounded-xl border border-black/15 px-3.5 py-2 text-sm outline-none focus:border-[#171412]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold">
+                    Expiry Date (optional)
+                  </label>
+                  <input
+                    type="date"
+                    value={discExpiresAt}
+                    onChange={(e) => setDiscExpiresAt(e.target.value)}
+                    className="mt-1.5 w-full rounded-xl border border-black/15 px-3.5 py-2 text-sm outline-none focus:border-[#171412]"
+                  />
+                </div>
+              </div>
+
+              {discError && (
+                <p className="rounded-xl bg-red-50 px-3 py-2 text-xs font-semibold text-red-700">
+                  {discError}
+                </p>
+              )}
+
+              <button
+                type="submit"
+                disabled={busy}
+                className="flex w-full items-center justify-center gap-2 rounded-full bg-[#171412] px-5 py-3 text-xs font-bold text-white transition hover:bg-neutral-800 disabled:opacity-60"
+              >
+                <Plus className="h-4 w-4" />
+                {busy ? "Saving..." : "Save Discount Code"}
+              </button>
+            </form>
+
+            {/* Active & Past Discount Codes List */}
+            <div className="rounded-3xl border border-black/10 bg-white p-6 lg:col-span-7">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h2 className="font-display text-2xl font-semibold">
+                    Saved Discount Codes ({discountCodes.length})
+                  </h2>
+                  <p className="mt-0.5 text-xs text-neutral-500">
+                    Stored in Supabase and validated live on the Host Setup checkout modal.
+                  </p>
+                </div>
+              </div>
+
+              {discountCodes.length === 0 ? (
+                <div className="mt-6 rounded-2xl border border-dashed border-black/15 p-8 text-center text-sm text-neutral-500">
+                  No discount codes yet. Create a percentage (e.g. 50% or 100% free) or fixed
+                  Naira code on the left.
+                </div>
+              ) : (
+                <div className="mt-5 space-y-3">
+                  {discountCodes.map((dc) => {
+                    const expired =
+                      dc.expiresAt && new Date(dc.expiresAt).getTime() < Date.now();
+                    const maxedOut =
+                      typeof dc.maxUses === "number" &&
+                      dc.maxUses > 0 &&
+                      dc.timesUsed >= dc.maxUses;
+                    const is100Free =
+                      dc.discountType === "percentage" && dc.discountValue >= 100;
+
+                    return (
+                      <div
+                        key={dc.id}
+                        className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-black/10 bg-[#FAF9F7] p-4"
+                      >
+                        <div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="rounded-lg bg-[#171412] px-2.5 py-1 font-mono text-xs font-bold text-white">
+                              {dc.code}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                navigator.clipboard.writeText(dc.code);
+                                setCopiedCodeId(dc.id);
+                                setTimeout(() => setCopiedCodeId(null), 1800);
+                              }}
+                              className="inline-flex items-center gap-1 text-[11px] font-semibold text-neutral-600 hover:text-black"
+                            >
+                              {copiedCodeId === dc.id ? (
+                                <Check className="h-3.5 w-3.5 text-emerald-600" />
+                              ) : (
+                                <Copy className="h-3.5 w-3.5" />
+                              )}
+                              {copiedCodeId === dc.id ? "Copied" : "Copy"}
+                            </button>
+                            <span
+                              className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                                is100Free
+                                  ? "bg-emerald-100 text-emerald-800"
+                                  : "bg-amber-100 text-amber-900"
+                              }`}
+                            >
+                              {formatDiscountLabel(dc)}
+                              {is100Free ? " · Skips Paystack" : ""}
+                            </span>
+                            <span className="rounded-full bg-black/5 px-2.5 py-0.5 text-[11px] font-semibold text-neutral-700">
+                              {formatDiscountScope(dc.applicablePlans)}
+                            </span>
+                            <span
+                              className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
+                                !dc.isActive
+                                  ? "bg-neutral-200 text-neutral-700"
+                                  : expired || maxedOut
+                                  ? "bg-red-100 text-red-700"
+                                  : "bg-emerald-100 text-emerald-800"
+                              }`}
+                            >
+                              {!dc.isActive
+                                ? "Paused"
+                                : expired
+                                ? "Expired"
+                                : maxedOut
+                                ? "Limit Hit"
+                                : "Active"}
+                            </span>
+                          </div>
+
+                          <p className="mt-1.5 text-xs text-neutral-600">
+                            {dc.description || "No description"} · Used{" "}
+                            <strong>
+                              {dc.timesUsed}
+                              {dc.maxUses ? ` / ${dc.maxUses}` : " (unlimited)"}
+                            </strong>
+                            {dc.expiresAt
+                              ? ` · Expires ${new Date(dc.expiresAt).toLocaleDateString()}`
+                              : ""}
+                          </p>
+                        </div>
+
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => handleToggleDiscountActive(dc)}
+                            className="rounded-full border border-black/15 bg-white px-3.5 py-1.5 text-xs font-bold hover:bg-neutral-100"
+                          >
+                            {dc.isActive ? "Pause" : "Activate"}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => handleDeleteDiscount(dc)}
+                            className="rounded-full border border-red-200 bg-red-50 p-2 text-red-700 hover:bg-red-100"
+                            aria-label={`Delete ${dc.code}`}
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* ================= TAB 4: GENERAL SETTINGS ================= */}
         {tab === "settings" && (
           <form onSubmit={handleSaveSettings} className="mt-6 grid gap-6 lg:grid-cols-12">
             <div className="space-y-6 rounded-2xl border border-black/10 bg-white p-6 lg:col-span-8">
