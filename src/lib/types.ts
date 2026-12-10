@@ -208,6 +208,8 @@ export interface EventRecord {
   planTier: PlanTier;
   paymentStatus: "pending" | "paid";
   paystackReference?: string;
+  discountCode?: string;
+  discountAmountNgn?: number;
   isPublished: boolean;
   isDemo?: boolean;
   createdAt: string;
@@ -233,6 +235,8 @@ export interface PaymentTransactionRecord {
   expectedAmountNgn: number;
   paidAmountNgn?: number;
   currency: string;
+  discountCode?: string;
+  discountAmountNgn?: number;
   hostUserId?: string;
   customerEmail: string;
   eventSlug?: string;
@@ -247,6 +251,39 @@ export interface PaymentTransactionRecord {
   fulfilledAt?: string;
   createdAt: string;
   updatedAt: string;
+}
+
+export type DiscountType = "percentage" | "fixed";
+
+export type DiscountPlanTarget = "all" | PlanTier;
+
+export interface DiscountCodeRecord {
+  id: string;
+  code: string;
+  description: string;
+  discountType: DiscountType;
+  discountValue: number;
+  applicablePlans: DiscountPlanTarget[];
+  maxUses?: number | null;
+  timesUsed: number;
+  expiresAt?: string | null;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface DiscountEvaluation {
+  valid: boolean;
+  reason?: string;
+  code?: string;
+  description?: string;
+  discountType?: DiscountType;
+  discountValue?: number;
+  originalAmountNgn: number;
+  discountAmountNgn: number;
+  finalAmountNgn: number;
+  isFree: boolean;
+  label?: string;
 }
 
 export interface FullEventBundle {

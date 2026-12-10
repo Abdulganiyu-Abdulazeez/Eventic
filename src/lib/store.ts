@@ -14,11 +14,13 @@ import {
   sbAddRsvp,
   sbAddWishlistGift,
   sbCreateCashGift,
+  sbCreateDiscountCode,
   sbCreateEvent,
   sbCreateGiftPledge,
   sbCreateHost,
   sbCreateOutfitOrder,
   sbCreatePaymentTransaction,
+  sbDeleteDiscountCode,
   sbDeleteEventBySlug,
   sbDeleteHost,
   sbDeleteOutfitItem,
@@ -27,11 +29,15 @@ import {
   sbGetEventBySlug,
   sbGetPaymentTransactionByReference,
   sbGetPlatformSettings,
+  sbIncrementDiscountCodeUsage,
+  sbListDiscountCodes,
   sbListEvents,
   sbListHosts,
   sbListPendingPaymentTransactionsForHost,
+  sbLookupDiscountCode,
   sbMarkReferencePaid,
   sbToggleRsvpCheckIn,
+  sbUpdateDiscountCode,
   sbUpdateEvent,
   sbUpdateHost,
   sbUpdatePaymentTransaction,
@@ -39,6 +45,9 @@ import {
 } from "./supabase/repository";
 import type {
   CashGift,
+  DiscountCodeRecord,
+  DiscountPlanTarget,
+  DiscountType,
   EventRecord,
   FullEventBundle,
   GiftItem,
@@ -56,6 +65,7 @@ import type {
   SessionUser,
   UserAccount,
 } from "./types";
+import { normalizeDiscountCode } from "./discounts";
 
 const LOCAL_DB_PATH = path.join(process.cwd(), ".eventic-local-db.json");
 
@@ -90,8 +100,11 @@ function hydrateDatabase(raw: Partial<SeedDatabaseShape>): SeedDatabaseShape {
   const paymentTransactions = Array.isArray(raw.paymentTransactions)
     ? raw.paymentTransactions
     : [];
+  const discountCodes = Array.isArray(raw.discountCodes)
+    ? raw.discountCodes
+    : [];
 
-  return { events, hosts, users, settings, paymentTransactions };
+  return { events, hosts, users, settings, paymentTransactions, discountCodes };
 }
 
 async function readLocalDb(): Promise<SeedDatabaseShape> {
@@ -642,6 +655,8 @@ export async function createEvent(input: {
   bankDetails?: EventRecord["bankDetails"];
   contacts?: EventRecord["contacts"];
   paystackReference?: string;
+  discountCode?: string;
+  discountAmountNgn?: number;
 }): Promise<FullEventBundle> {
   // Check idempotency by Paystack reference first
   if (input.paystackReference) {
@@ -772,6 +787,8 @@ export async function createEvent(input: {
     planTier: input.planTier,
     paymentStatus: "paid" as const,
     paystackReference: input.paystackReference,
+    discountCode: input.discountCode,
+    discountAmountNgn: input.discountAmountNgn,
     isPublished: !settings.requireHostApproval,
   };
 
@@ -1307,6 +1324,8 @@ export async function createPaymentTransaction(input: {
   hostUserId?: string;
   customerEmail: string;
   eventSlug?: string;
+  discountCode?: string;
+  discountAmountNgn?: number;
   payload: Record<string, unknown>;
 }): Promise<PaymentTransactionRecord> {
   if (isSupabaseDatabaseConfigured()) {
@@ -1320,8 +1339,10 @@ export async function createPaymentTransaction(input: {
     reference: input.reference,
     kind: input.kind,
     status: "pending",
-    expectedAmountNgn: Math.round(input.expectedAmountNgn),
+    expectedAmountNgn: Math.max(0, Math.round(input.expectedAmountNgn)),
     currency: "NGN",
+    discountCode: input.discountCode,
+    discountAmountNgn: input.discountAmountNgn,
     hostUserId: input.hostUserId,
     customerEmail: input.customerEmail,
     eventSlug: input.eventSlug,
@@ -1405,6 +1426,159 @@ export async function updatePaymentTransaction(
   tx.updatedAt = new Date().toISOString();
   await writeLocalDb(db);
   return tx;
+}
+
+// ============================================================
+// DISCOUNT CODES (DATABASE-BACKED PROMO CODES)
+// ============================================================
+export async function listDiscountCodes(): Promise<DiscountCodeRecord[]> {
+  if (isSupabaseDatabaseConfigured()) {
+    const remote = await sbListDiscountCodes();
+    if (remote) return remote;
+  }
+  const db = await readLocalDb();
+  return db.discountCodes || [];
+}
+
+export async function findDiscountCodeByCode(
+  rawCode: string
+): Promise<DiscountCodeRecord | null> {
+  const code = normalizeDiscountCode(rawCode);
+  if (!code) return null;
+  if (isSupabaseDatabaseConfigured()) {
+    return sbLookupDiscountCode(code);
+  }
+  const db = await readLocalDb();
+  return (
+    (db.discountCodes || []).find(
+      (d) => d.code.toUpperCase() === code.toUpperCase()
+    ) ?? null
+  );
+}
+
+export async function createDiscountCode(input: {
+  code: string;
+  description?: string;
+  discountType: DiscountType;
+  discountValue: number;
+  applicablePlans: DiscountPlanTarget[];
+  maxUses?: number | null;
+  expiresAt?: string | null;
+  isActive?: boolean;
+}): Promise<DiscountCodeRecord> {
+  const code = normalizeDiscountCode(input.code);
+  if (!code || code.length < 3) {
+    throw new Error("Discount code must be at least 3 letters/numbers.");
+  }
+  const val = Math.round(Number(input.discountValue));
+  if (!Number.isFinite(val) || val <= 0) {
+    throw new Error("Discount value must be greater than 0.");
+  }
+  if (input.discountType === "percentage" && val > 100) {
+    throw new Error("Percentage discount cannot exceed 100%.");
+  }
+  const plans: DiscountPlanTarget[] =
+    input.applicablePlans && input.applicablePlans.length > 0
+      ? input.applicablePlans
+      : ["all"];
+
+  if (isSupabaseDatabaseConfigured()) {
+    const created = await sbCreateDiscountCode({
+      ...input,
+      code,
+      discountValue: val,
+      applicablePlans: plans,
+    });
+    if (!created) throw new Error("Failed to save discount code.");
+    return created;
+  }
+
+  const db = await readLocalDb();
+  const list = db.discountCodes || [];
+  if (list.some((d) => d.code.toUpperCase() === code)) {
+    throw new Error(`Discount code ${code} already exists.`);
+  }
+  const now = new Date().toISOString();
+  const record: DiscountCodeRecord = {
+    id: makeId("disc"),
+    code,
+    description: input.description?.trim() || "",
+    discountType: input.discountType,
+    discountValue: val,
+    applicablePlans: plans,
+    maxUses: input.maxUses && input.maxUses > 0 ? Math.round(input.maxUses) : null,
+    timesUsed: 0,
+    expiresAt: input.expiresAt || null,
+    isActive: input.isActive ?? true,
+    createdAt: now,
+    updatedAt: now,
+  };
+  db.discountCodes = [record, ...list];
+  await writeLocalDb(db);
+  return record;
+}
+
+export async function updateDiscountCode(
+  id: string,
+  patch: Partial<{
+    description: string;
+    discountType: DiscountType;
+    discountValue: number;
+    applicablePlans: DiscountPlanTarget[];
+    maxUses: number | null;
+    expiresAt: string | null;
+    isActive: boolean;
+  }>
+): Promise<DiscountCodeRecord | null> {
+  if (isSupabaseDatabaseConfigured()) {
+    return sbUpdateDiscountCode(id, patch);
+  }
+  const db = await readLocalDb();
+  const item = (db.discountCodes || []).find((d) => d.id === id);
+  if (!item) return null;
+  if (patch.description !== undefined) item.description = patch.description;
+  if (patch.discountType !== undefined) item.discountType = patch.discountType;
+  if (patch.discountValue !== undefined) item.discountValue = Math.round(patch.discountValue);
+  if (patch.applicablePlans !== undefined) item.applicablePlans = patch.applicablePlans;
+  if (patch.maxUses !== undefined) item.maxUses = patch.maxUses;
+  if (patch.expiresAt !== undefined) item.expiresAt = patch.expiresAt;
+  if (patch.isActive !== undefined) item.isActive = patch.isActive;
+  item.updatedAt = new Date().toISOString();
+  await writeLocalDb(db);
+  return item;
+}
+
+export async function deleteDiscountCode(id: string): Promise<boolean> {
+  if (isSupabaseDatabaseConfigured()) {
+    const res = await sbDeleteDiscountCode(id);
+    if (res !== null) return res;
+  }
+  const db = await readLocalDb();
+  const list = db.discountCodes || [];
+  const next = list.filter((d) => d.id !== id);
+  if (next.length === list.length) return false;
+  db.discountCodes = next;
+  await writeLocalDb(db);
+  return true;
+}
+
+export async function redeemDiscountCodeUsage(rawCode: string): Promise<boolean> {
+  const code = normalizeDiscountCode(rawCode);
+  if (!code) return false;
+  if (isSupabaseDatabaseConfigured()) {
+    return sbIncrementDiscountCodeUsage(code);
+  }
+  const db = await readLocalDb();
+  const item = (db.discountCodes || []).find(
+    (d) => d.code.toUpperCase() === code
+  );
+  if (!item || !item.isActive) return false;
+  if (item.expiresAt && new Date(item.expiresAt).getTime() < Date.now()) return false;
+  if (item.maxUses && item.timesUsed >= item.maxUses) return false;
+  item.timesUsed += 1;
+  item.updatedAt = new Date().toISOString();
+  await writeLocalDb(db);
+  return true;
 }
 
 export async function markReferencePaid(reference: string): Promise<boolean> {

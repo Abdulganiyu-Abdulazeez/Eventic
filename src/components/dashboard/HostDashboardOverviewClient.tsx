@@ -14,6 +14,7 @@ import {
   Plus,
   RefreshCw,
   Shirt,
+  Tag,
   Users,
   Wallet,
   X,
@@ -21,6 +22,7 @@ import {
 import {
   formatNgn,
   getPricingPlans,
+  type DiscountEvaluation,
   type EventType,
   type FullEventBundle,
   type PaymentTransactionRecord,
@@ -128,8 +130,78 @@ export function HostDashboardOverviewClient({
   const [formError, setFormError] = useState<string | null>(null);
   const [payOpen, setPayOpen] = useState(false);
 
+  // Discount code state inside Host Primary Setup Modal
+  const [discountInput, setDiscountInput] = useState("");
+  const [appliedDiscount, setAppliedDiscount] = useState<DiscountEvaluation | null>(null);
+  const [discountBusy, setDiscountBusy] = useState(false);
+  const [discountError, setDiscountError] = useState<string | null>(null);
+  const [launchingFree, setLaunchingFree] = useState(false);
+
   const plans = useMemo(() => getPricingPlans(settings), [settings]);
   const selectedPlan = plans.find((p) => p.id === planTier) ?? plans[1];
+  const finalAmountNgn = appliedDiscount?.valid
+    ? appliedDiscount.finalAmountNgn
+    : selectedPlan.priceNgn;
+  const isFreeDiscount = Boolean(appliedDiscount?.valid && finalAmountNgn === 0);
+
+  // Re-validate applied discount whenever the host switches package tiers
+  useEffect(() => {
+    const code = appliedDiscount?.code;
+    if (!code) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch("/api/discounts/validate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ code, planTier }),
+        });
+        const data = await res.json();
+        if (cancelled) return;
+        if (!res.ok || !data.valid) {
+          setAppliedDiscount(null);
+          setDiscountError(data.error || data.reason || "Code does not apply to this plan.");
+        } else {
+          setAppliedDiscount(data);
+          setDiscountError(null);
+        }
+      } catch {
+        // ignore transient network check
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [planTier, appliedDiscount?.code]);
+
+  async function handleApplyDiscount() {
+    const clean = discountInput.trim().toUpperCase();
+    if (!clean) {
+      setDiscountError("Enter a discount code first.");
+      return;
+    }
+    setDiscountBusy(true);
+    setDiscountError(null);
+    try {
+      const res = await fetch("/api/discounts/validate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code: clean, planTier }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.valid) {
+        setAppliedDiscount(null);
+        setDiscountError(data.error || data.reason || "Invalid discount code.");
+        return;
+      }
+      setAppliedDiscount(data);
+      setDiscountInput(data.code || clean);
+    } catch {
+      setDiscountError("Could not validate discount code right now.");
+    } finally {
+      setDiscountBusy(false);
+    }
+  }
   const palette = useMemo(
     () => deriveEventPalette(primaryColor, secondaryColor),
     [primaryColor, secondaryColor]
@@ -293,7 +365,7 @@ export function HostDashboardOverviewClient({
     }
   }
 
-  function handleContinueToPay(e: React.FormEvent) {
+  async function handleContinueToPay(e: React.FormEvent) {
     e.preventDefault();
     setFormError(null);
     if (!title.trim() || !celebrantNames.trim() || !venueName.trim() || !city.trim()) {
@@ -308,6 +380,35 @@ export function HostDashboardOverviewClient({
       setFormError("New event creation is temporarily paused for maintenance.");
       return;
     }
+
+    // 100% Free Discount: skip Paystack completely and launch directly!
+    if (isFreeDiscount && appliedDiscount?.code) {
+      setLaunchingFree(true);
+      try {
+        const res = await fetch("/api/events/launch-with-discount", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            ...eventSetupPayload,
+            discountCode: appliedDiscount.code,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          setFormError(data.error || "Could not launch event with discount code.");
+          return;
+        }
+        setSetupOpen(false);
+        router.push(`/dashboard/${data.bundle.event.slug}?welcome=1`);
+        router.refresh();
+      } catch {
+        setFormError("Network error while launching your event. Please try again.");
+      } finally {
+        setLaunchingFree(false);
+      }
+      return;
+    }
+
     setPayOpen(true);
   }
 
@@ -347,6 +448,7 @@ export function HostDashboardOverviewClient({
       primaryColor,
       secondaryColor,
       planTier,
+      discountCode: appliedDiscount?.valid ? appliedDiscount.code : undefined,
     }),
     [
       title,
@@ -362,6 +464,7 @@ export function HostDashboardOverviewClient({
       primaryColor,
       secondaryColor,
       planTier,
+      appliedDiscount,
     ]
   );
 
@@ -892,13 +995,18 @@ export function HostDashboardOverviewClient({
 
                 <button
                   type="submit"
-                  className="w-full rounded-full px-6 py-4 text-sm font-bold shadow-md transition hover:opacity-95"
+                  disabled={launchingFree}
+                  className="w-full rounded-full px-6 py-4 text-sm font-bold shadow-md transition hover:opacity-95 disabled:opacity-60"
                   style={{
-                    backgroundColor: palette.accent,
-                    color: palette.accentOnText,
+                    backgroundColor: isFreeDiscount ? "#047857" : palette.accent,
+                    color: "#FFFFFF",
                   }}
                 >
-                  Pay {formatNgn(selectedPlan.priceNgn)} &amp; Launch /{liveGuestSlug}
+                  {launchingFree
+                    ? `Launching /${liveGuestSlug}...`
+                    : isFreeDiscount
+                    ? `Launch /${liveGuestSlug} Free (${appliedDiscount?.code} · ₦0)`
+                    : `Pay ${formatNgn(finalAmountNgn)} & Launch /${liveGuestSlug}`}
                 </button>
               </form>
 
@@ -952,6 +1060,77 @@ export function HostDashboardOverviewClient({
                   </div>
 
                   <div className="mt-5 border-t border-white/15 pt-4">
+                    <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-white/70">
+                      <Tag className="h-3.5 w-3.5" style={{ color: palette.secondary }} />
+                      Discount Code
+                    </p>
+                    {appliedDiscount?.valid ? (
+                      <div className="mt-2.5 rounded-2xl border border-emerald-400/40 bg-emerald-500/15 p-3 text-xs">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-mono font-bold text-emerald-200">
+                            {appliedDiscount.code} ({appliedDiscount.label})
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setAppliedDiscount(null);
+                              setDiscountInput("");
+                              setDiscountError(null);
+                            }}
+                            className="text-[11px] font-bold text-white/80 underline hover:text-white"
+                          >
+                            Remove
+                          </button>
+                        </div>
+                        <div className="mt-2 space-y-1 text-[11px] text-white/80">
+                          <div className="flex justify-between">
+                            <span>Original ({selectedPlan.name})</span>
+                            <span className="line-through">
+                              {formatNgn(appliedDiscount.originalAmountNgn)}
+                            </span>
+                          </div>
+                          <div className="flex justify-between text-emerald-300">
+                            <span>Discount</span>
+                            <span>-{formatNgn(appliedDiscount.discountAmountNgn)}</span>
+                          </div>
+                          <div className="flex justify-between border-t border-white/15 pt-1 text-sm font-bold text-white">
+                            <span>Total Due</span>
+                            <span>
+                              {isFreeDiscount ? "₦0 (Free)" : formatNgn(finalAmountNgn)}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="mt-2 flex gap-2">
+                        <input
+                          type="text"
+                          value={discountInput}
+                          onChange={(e) => {
+                            setDiscountInput(e.target.value.toUpperCase());
+                            setDiscountError(null);
+                          }}
+                          placeholder="Enter code (e.g. LAUNCH50)"
+                          className="min-w-0 flex-1 rounded-xl border border-white/20 bg-white/10 px-3 py-2 font-mono text-xs font-semibold uppercase text-white placeholder:text-white/45 outline-none focus:border-white"
+                        />
+                        <button
+                          type="button"
+                          disabled={discountBusy}
+                          onClick={handleApplyDiscount}
+                          className="shrink-0 rounded-xl bg-white px-3.5 py-2 text-xs font-bold text-[#22130C] transition hover:bg-white/90 disabled:opacity-60"
+                        >
+                          {discountBusy ? "..." : "Apply"}
+                        </button>
+                      </div>
+                    )}
+                    {discountError && (
+                      <p className="mt-1.5 text-[11px] font-medium text-amber-300">
+                        {discountError}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="mt-5 border-t border-white/15 pt-4">
                     <p className="text-[11px] font-semibold uppercase tracking-wider text-white/60">
                       Included in {selectedPlan.name}
                     </p>
@@ -975,16 +1154,23 @@ export function HostDashboardOverviewClient({
       )}
 
       <PaystackCheckoutModal
-        open={payOpen}
+        open={payOpen && !isFreeDiscount}
         title={`${settings.platformName || "Eventic"} ${selectedPlan.name} Plan`}
-        subtitle={`${title || "New Event"} · Guest link /${liveGuestSlug}`}
+        subtitle={`${title || "New Event"} · Guest link /${liveGuestSlug}${
+          appliedDiscount?.code ? ` · Code ${appliedDiscount.code}` : ""
+        }`}
         email={session.email}
-        amountNgn={selectedPlan.priceNgn}
+        amountNgn={finalAmountNgn}
         prefix="EVT_PLAN"
         kind="event_checkout"
         payload={eventSetupPayload}
         returnTo="/dashboard"
-        metadata={{ planTier, eventTitle: title, hashtag }}
+        metadata={{
+          planTier,
+          eventTitle: title,
+          hashtag,
+          discountCode: appliedDiscount?.valid ? appliedDiscount.code : undefined,
+        }}
         onClose={() => setPayOpen(false)}
         onSuccess={async (reference, fulfilledSlug) => {
           setPayOpen(false);

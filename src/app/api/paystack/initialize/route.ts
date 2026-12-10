@@ -6,9 +6,11 @@ import {
 } from "@/lib/paystack";
 import {
   createPaymentTransaction,
+  findDiscountCodeByCode,
   getEventBySlug,
   getPlatformSettings,
 } from "@/lib/store";
+import { evaluateDiscountForPlan, normalizeDiscountCode } from "@/lib/discounts";
 import { getPricingPlans, type PaymentTransactionKind, type PlanTier } from "@/lib/types";
 
 function getPublicOrigin(request: Request): string {
@@ -57,8 +59,10 @@ export async function POST(request: Request) {
     let amountNgn = Number(body.amountNgn);
     let email = String(body.email || "").trim() || "guest@eventic.ng";
     let hostUserId: string | undefined;
+    let appliedDiscountCode: string | undefined;
+    let discountAmountNgn = 0;
 
-    // For event creation checkout, enforce authenticated host & authoritative server pricing
+    // For event creation checkout, enforce authenticated host, authoritative pricing & discount rules
     if (kind === "event_checkout") {
       const session = await getCurrentSession();
       if (!session) {
@@ -81,6 +85,36 @@ export async function POST(request: Request) {
       const tier = (payload.planTier || body.metadata?.planTier || "royal") as PlanTier;
       const plan = plans.find((p) => p.id === tier) ?? plans[1];
       amountNgn = plan.priceNgn;
+
+      const rawCode = String(
+        body.discountCode || payload.discountCode || body.metadata?.discountCode || ""
+      );
+      const cleanCode = normalizeDiscountCode(rawCode);
+      if (cleanCode) {
+        const discountRecord = await findDiscountCodeByCode(cleanCode);
+        const evaluation = evaluateDiscountForPlan(discountRecord, plan.id, plan.priceNgn);
+        if (!evaluation.valid) {
+          return NextResponse.json(
+            { error: evaluation.reason || "Invalid discount code." },
+            { status: 400 }
+          );
+        }
+        appliedDiscountCode = evaluation.code;
+        discountAmountNgn = evaluation.discountAmountNgn;
+        amountNgn = evaluation.finalAmountNgn;
+
+        // Safety guard: NEVER call Paystack when final amount is ₦0 (100% discount)
+        if (amountNgn === 0) {
+          return NextResponse.json(
+            {
+              error:
+                "This discount covers 100% of the plan. Use the free launch button — no card checkout needed.",
+              isFreeDiscount: true,
+            },
+            { status: 400 }
+          );
+        }
+      }
     }
 
     if (!amountNgn || amountNgn < 100) {
@@ -124,7 +158,14 @@ export async function POST(request: Request) {
       hostUserId,
       customerEmail: email,
       eventSlug,
-      payload,
+      discountCode: appliedDiscountCode,
+      discountAmountNgn,
+      payload: {
+        ...payload,
+        ...(appliedDiscountCode
+          ? { discountCode: appliedDiscountCode, discountAmountNgn }
+          : {}),
+      },
     });
 
     // 2. Initialize Paystack transaction

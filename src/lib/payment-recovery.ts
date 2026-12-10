@@ -8,6 +8,7 @@ import {
   getPaymentTransactionByReference,
   listPendingPaymentTransactionsForHost,
   markReferencePaid,
+  redeemDiscountCodeUsage,
   updatePaymentTransaction,
 } from "@/lib/store";
 import type {
@@ -195,7 +196,22 @@ export async function verifyAndFulfillPayment(
           hostEmail,
           hostPhone: payload.hostPhone ? String(payload.hostPhone) : undefined,
           paystackReference: cleanRef,
+          discountCode:
+            tx?.discountCode ||
+            (typeof payload.discountCode === "string" ? payload.discountCode : undefined),
+          discountAmountNgn:
+            tx?.discountAmountNgn ??
+            (typeof payload.discountAmountNgn === "number"
+              ? payload.discountAmountNgn
+              : undefined),
         });
+
+        const appliedCode =
+          tx?.discountCode ||
+          (typeof payload.discountCode === "string" ? payload.discountCode : undefined);
+        if (appliedCode) {
+          await redeemDiscountCodeUsage(appliedCode).catch(() => {});
+        }
 
         fulfilledEntityId = bundle.event.id;
         fulfilledSlug = bundle.event.slug;

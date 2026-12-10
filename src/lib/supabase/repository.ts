@@ -12,6 +12,9 @@ async function getDbClient() {
 }
 import type {
   CashGift,
+  DiscountCodeRecord,
+  DiscountPlanTarget,
+  DiscountType,
   EventRecord,
   FullEventBundle,
   GiftItem,
@@ -79,6 +82,9 @@ function mapEvent(r: Row): EventRecord {
     planTier: (r.plan_tier as EventRecord["planTier"]) || "royal",
     paymentStatus: (r.payment_status as EventRecord["paymentStatus"]) || "paid",
     paystackReference: r.paystack_reference ? String(r.paystack_reference) : undefined,
+    discountCode: r.discount_code ? String(r.discount_code) : undefined,
+    discountAmountNgn:
+      r.discount_amount_ngn != null ? Number(r.discount_amount_ngn) : undefined,
     isPublished: Boolean(r.is_published),
     isDemo: Boolean(r.is_demo),
     createdAt: String(r.created_at),
@@ -549,6 +555,8 @@ export async function sbCreateEvent(input: {
   enableWelcomeCurtain: boolean;
   planTier: EventRecord["planTier"];
   paystackReference?: string;
+  discountCode?: string;
+  discountAmountNgn?: number;
   isPublished: boolean;
   defaultSchedule: Array<{ timeLabel: string; title: string; description: string }>;
 }): Promise<FullEventBundle | null> {
@@ -603,6 +611,8 @@ export async function sbCreateEvent(input: {
       plan_tier: input.planTier,
       payment_status: "paid",
       paystack_reference: input.paystackReference || null,
+      discount_code: input.discountCode || null,
+      discount_amount_ngn: Math.max(0, Number(input.discountAmountNgn) || 0),
       is_published: input.isPublished,
     })
     .select("*")
@@ -1151,6 +1161,9 @@ function mapPaymentTx(r: Row): PaymentTransactionRecord {
     expectedAmountNgn: Number(r.expected_amount_ngn) || 0,
     paidAmountNgn: r.paid_amount_ngn != null ? Number(r.paid_amount_ngn) : undefined,
     currency: String(r.currency || "NGN"),
+    discountCode: r.discount_code ? String(r.discount_code) : undefined,
+    discountAmountNgn:
+      r.discount_amount_ngn != null ? Number(r.discount_amount_ngn) : undefined,
     hostUserId: r.host_user_id ? String(r.host_user_id) : undefined,
     customerEmail: String(r.customer_email || ""),
     eventSlug: r.event_slug ? String(r.event_slug) : undefined,
@@ -1180,41 +1193,36 @@ export async function sbCreatePaymentTransaction(input: {
   hostUserId?: string;
   customerEmail: string;
   eventSlug?: string;
+  discountCode?: string;
+  discountAmountNgn?: number;
   payload: Record<string, unknown>;
 }): Promise<PaymentTransactionRecord | null> {
   const sb = await getDbClient();
   if (!sb) return null;
 
+  const row = {
+    reference: input.reference,
+    kind: input.kind,
+    status: "pending",
+    expected_amount_ngn: Math.max(0, Math.round(input.expectedAmountNgn)),
+    currency: "NGN",
+    host_user_id: input.hostUserId || null,
+    customer_email: input.customerEmail,
+    event_slug: input.eventSlug || null,
+    discount_code: input.discountCode || null,
+    discount_amount_ngn: Math.max(0, Math.round(input.discountAmountNgn || 0)),
+    payload: input.payload || {},
+  };
+
   const { data, error } = await sb
     .from("payment_transactions")
-    .insert({
-      reference: input.reference,
-      kind: input.kind,
-      status: "pending",
-      expected_amount_ngn: Math.round(input.expectedAmountNgn),
-      currency: "NGN",
-      host_user_id: input.hostUserId || null,
-      customer_email: input.customerEmail,
-      event_slug: input.eventSlug || null,
-      payload: input.payload || {},
-    })
+    .insert(row)
     .select("*")
     .maybeSingle();
 
   if (error) {
-    // Anon insert may succeed without returning row under SELECT RLS — return constructed object
     if (error.code === "42501") return null;
-    const insertedOnly = await sb.from("payment_transactions").insert({
-      reference: input.reference,
-      kind: input.kind,
-      status: "pending",
-      expected_amount_ngn: Math.round(input.expectedAmountNgn),
-      currency: "NGN",
-      host_user_id: input.hostUserId || null,
-      customer_email: input.customerEmail,
-      event_slug: input.eventSlug || null,
-      payload: input.payload || {},
-    });
+    const insertedOnly = await sb.from("payment_transactions").insert(row);
     if (insertedOnly.error) return null;
     const now = new Date().toISOString();
     return {
@@ -1222,8 +1230,10 @@ export async function sbCreatePaymentTransaction(input: {
       reference: input.reference,
       kind: input.kind,
       status: "pending",
-      expectedAmountNgn: Math.round(input.expectedAmountNgn),
+      expectedAmountNgn: row.expected_amount_ngn,
       currency: "NGN",
+      discountCode: input.discountCode,
+      discountAmountNgn: row.discount_amount_ngn,
       hostUserId: input.hostUserId,
       customerEmail: input.customerEmail,
       eventSlug: input.eventSlug,
@@ -1340,6 +1350,142 @@ export async function sbMarkReferencePaid(reference: string): Promise<boolean | 
       (p.data && p.data.length > 0) ||
       (o.data && o.data.length > 0)
   );
+}
+
+function mapDiscountCode(r: Row): DiscountCodeRecord {
+  const plans = Array.isArray(r.applicable_plans)
+    ? (r.applicable_plans as DiscountPlanTarget[])
+    : ["all" as DiscountPlanTarget];
+  return {
+    id: String(r.id),
+    code: String(r.code),
+    description: String(r.description || ""),
+    discountType: (r.discount_type as DiscountType) || "percentage",
+    discountValue: Number(r.discount_value) || 0,
+    applicablePlans: plans.length > 0 ? plans : ["all"],
+    maxUses: r.max_uses != null ? Number(r.max_uses) : null,
+    timesUsed: Number(r.times_used) || 0,
+    expiresAt: r.expires_at ? String(r.expires_at) : null,
+    isActive: Boolean(r.is_active),
+    createdAt: String(r.created_at),
+    updatedAt: String(r.updated_at || r.created_at),
+  };
+}
+
+export async function sbListDiscountCodes(): Promise<DiscountCodeRecord[] | null> {
+  const sb = await getDbClient();
+  if (!sb) return null;
+  const { data, error } = await sb
+    .from("discount_codes")
+    .select("*")
+    .order("created_at", { ascending: false });
+  if (error || !data) return null;
+  return data.map((r) => mapDiscountCode(r as Row));
+}
+
+export async function sbLookupDiscountCode(
+  code: string
+): Promise<DiscountCodeRecord | null> {
+  const sb = await getDbClient();
+  if (!sb) return null;
+  const { data, error } = await sb.rpc("lookup_discount_code", {
+    p_code: code.trim(),
+  });
+  if (error || !data) return null;
+  const rows = Array.isArray(data) ? data : [data];
+  if (rows.length === 0 || !rows[0]) return null;
+  return mapDiscountCode(rows[0] as Row);
+}
+
+export async function sbCreateDiscountCode(input: {
+  code: string;
+  description?: string;
+  discountType: DiscountType;
+  discountValue: number;
+  applicablePlans: DiscountPlanTarget[];
+  maxUses?: number | null;
+  expiresAt?: string | null;
+  isActive?: boolean;
+}): Promise<DiscountCodeRecord | null> {
+  const sb = await getDbClient();
+  if (!sb) return null;
+
+  const { data, error } = await sb
+    .from("discount_codes")
+    .insert({
+      code: input.code,
+      description: input.description?.trim() || "",
+      discount_type: input.discountType,
+      discount_value: Math.round(input.discountValue),
+      applicable_plans:
+        input.applicablePlans.length > 0 ? input.applicablePlans : ["all"],
+      max_uses: input.maxUses && input.maxUses > 0 ? Math.round(input.maxUses) : null,
+      expires_at: input.expiresAt || null,
+      is_active: input.isActive ?? true,
+    })
+    .select("*")
+    .single();
+
+  if (error || !data) {
+    throw new Error(error?.message || "Could not save discount code.");
+  }
+  return mapDiscountCode(data as Row);
+}
+
+export async function sbUpdateDiscountCode(
+  id: string,
+  patch: Partial<{
+    description: string;
+    discountType: DiscountType;
+    discountValue: number;
+    applicablePlans: DiscountPlanTarget[];
+    maxUses: number | null;
+    expiresAt: string | null;
+    isActive: boolean;
+  }>
+): Promise<DiscountCodeRecord | null> {
+  const sb = await getDbClient();
+  if (!sb) return null;
+
+  const payload: Record<string, unknown> = { updated_at: new Date().toISOString() };
+  if (patch.description !== undefined) payload.description = patch.description;
+  if (patch.discountType !== undefined) payload.discount_type = patch.discountType;
+  if (patch.discountValue !== undefined) {
+    payload.discount_value = Math.round(patch.discountValue);
+  }
+  if (patch.applicablePlans !== undefined) {
+    payload.applicable_plans = patch.applicablePlans;
+  }
+  if (patch.maxUses !== undefined) payload.max_uses = patch.maxUses;
+  if (patch.expiresAt !== undefined) payload.expires_at = patch.expiresAt;
+  if (patch.isActive !== undefined) payload.is_active = patch.isActive;
+
+  const { data, error } = await sb
+    .from("discount_codes")
+    .update(payload)
+    .eq("id", id)
+    .select("*")
+    .maybeSingle();
+
+  if (error || !data) return null;
+  return mapDiscountCode(data as Row);
+}
+
+export async function sbDeleteDiscountCode(id: string): Promise<boolean | null> {
+  const sb = await getDbClient();
+  if (!sb) return null;
+  const { error } = await sb.from("discount_codes").delete().eq("id", id);
+  return !error;
+}
+
+export async function sbIncrementDiscountCodeUsage(code: string): Promise<boolean> {
+  const sb = await getDbClient();
+  if (!sb) return false;
+  const { data, error } = await sb.rpc("increment_discount_code_usage", {
+    p_code: code.trim(),
+  });
+  if (error) return false;
+  return Boolean(data);
 }
 
 export function generateUuidFallback(): string {
