@@ -98,7 +98,8 @@ export async function GET(request: Request) {
     });
     if (!error && data?.user) {
       if (typeParam === "recovery") {
-        const resetUrl = new URL("/login", origin);
+        const resetPath = safeNext.startsWith("/admin") ? "/admin/login" : "/login";
+        const resetUrl = new URL(resetPath, origin);
         resetUrl.searchParams.set("mode", "set_new_password");
         return NextResponse.redirect(resetUrl);
       }

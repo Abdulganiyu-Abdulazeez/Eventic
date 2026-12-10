@@ -286,6 +286,23 @@ export interface DiscountEvaluation {
   label?: string;
 }
 
+export type AdminRoleLevel = "super_admin" | "admin";
+
+export type AdminAccountStatus = "active" | "revoked";
+
+export interface AdminAccountRecord {
+  id: string;
+  userId?: string | null;
+  email: string;
+  fullName: string;
+  roleLevel: AdminRoleLevel;
+  isDefault: boolean;
+  status: AdminAccountStatus;
+  addedByEmail?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface FullEventBundle {
   event: EventRecord;
   schedule: ScheduleItem[];

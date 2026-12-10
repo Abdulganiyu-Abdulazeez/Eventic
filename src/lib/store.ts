@@ -10,6 +10,7 @@ import {
 } from "./session";
 import { isSupabaseDatabaseConfigured } from "./supabase/admin";
 import {
+  sbAddOrPromoteAdmin,
   sbAddOutfitItem,
   sbAddRsvp,
   sbAddWishlistGift,
@@ -30,12 +31,15 @@ import {
   sbGetPaymentTransactionByReference,
   sbGetPlatformSettings,
   sbIncrementDiscountCodeUsage,
+  sbListAdminAccounts,
   sbListDiscountCodes,
   sbListEvents,
   sbListHosts,
   sbListPendingPaymentTransactionsForHost,
   sbLookupDiscountCode,
   sbMarkReferencePaid,
+  sbRemoveAdmin,
+  sbSetAdminStatus,
   sbToggleRsvpCheckIn,
   sbUpdateDiscountCode,
   sbUpdateEvent,
@@ -44,6 +48,9 @@ import {
   sbUpdatePlatformSettings,
 } from "./supabase/repository";
 import type {
+  AdminAccountRecord,
+  AdminAccountStatus,
+  AdminRoleLevel,
   CashGift,
   DiscountCodeRecord,
   DiscountPlanTarget,
@@ -103,8 +110,20 @@ function hydrateDatabase(raw: Partial<SeedDatabaseShape>): SeedDatabaseShape {
   const discountCodes = Array.isArray(raw.discountCodes)
     ? raw.discountCodes
     : [];
+  const adminAccounts =
+    Array.isArray(raw.adminAccounts) && raw.adminAccounts.length > 0
+      ? raw.adminAccounts
+      : seed.adminAccounts || [];
 
-  return { events, hosts, users, settings, paymentTransactions, discountCodes };
+  return {
+    events,
+    hosts,
+    users,
+    settings,
+    paymentTransactions,
+    discountCodes,
+    adminAccounts,
+  };
 }
 
 async function readLocalDb(): Promise<SeedDatabaseShape> {
@@ -1577,6 +1596,148 @@ export async function redeemDiscountCodeUsage(rawCode: string): Promise<boolean>
   if (item.maxUses && item.timesUsed >= item.maxUses) return false;
   item.timesUsed += 1;
   item.updatedAt = new Date().toISOString();
+  await writeLocalDb(db);
+  return true;
+}
+
+// ============================================================
+// ADMIN ACCOUNTS MANAGEMENT (SUPER ADMIN + TEAM ADMINS)
+// ============================================================
+export async function listAdminAccounts(): Promise<AdminAccountRecord[]> {
+  if (isSupabaseDatabaseConfigured()) {
+    const remote = await sbListAdminAccounts();
+    if (remote) return remote;
+  }
+  const db = await readLocalDb();
+  return db.adminAccounts || [];
+}
+
+export async function addOrPromoteAdminAccount(input: {
+  email: string;
+  fullName: string;
+  password?: string;
+  roleLevel?: AdminRoleLevel;
+  addedByEmail?: string;
+}): Promise<AdminAccountRecord> {
+  const email = input.email.trim().toLowerCase();
+  const fullName = input.fullName.trim() || email.split("@")[0];
+  if (!email || !email.includes("@")) {
+    throw new Error("Enter a valid admin email address.");
+  }
+  if (input.password && input.password.length < 6) {
+    throw new Error("Password must be at least 6 characters.");
+  }
+
+  if (isSupabaseDatabaseConfigured()) {
+    return sbAddOrPromoteAdmin({
+      email,
+      fullName,
+      password: input.password,
+      roleLevel: input.roleLevel,
+    });
+  }
+
+  const db = await readLocalDb();
+  let user = db.users.find((u) => u.email.toLowerCase() === email);
+  if (user) {
+    user.role = "admin";
+    user.fullName = fullName;
+    user.emailVerified = true;
+    if (input.password && input.password.length >= 6) {
+      user.passwordHash = hashPassword(input.password);
+    }
+  } else {
+    if (!input.password || input.password.length < 6) {
+      throw new Error(
+        "Set an initial password (at least 6 characters) when creating a new admin account."
+      );
+    }
+    user = {
+      id: makeId("admin"),
+      fullName,
+      email,
+      passwordHash: hashPassword(input.password),
+      authProvider: "email",
+      emailVerified: true,
+      role: "admin",
+      createdAt: new Date().toISOString(),
+    };
+    db.users.unshift(user);
+  }
+
+  const admins = db.adminAccounts || [];
+  const existing = admins.find((a) => a.email.toLowerCase() === email);
+  const now = new Date().toISOString();
+  if (existing) {
+    existing.userId = user.id;
+    existing.fullName = fullName;
+    existing.roleLevel = existing.isDefault
+      ? "super_admin"
+      : input.roleLevel === "super_admin"
+      ? "super_admin"
+      : "admin";
+    existing.status = "active";
+    existing.updatedAt = now;
+    await writeLocalDb(db);
+    return existing;
+  }
+
+  const record: AdminAccountRecord = {
+    id: makeId("admin-acc"),
+    userId: user.id,
+    email,
+    fullName,
+    roleLevel: input.roleLevel === "super_admin" ? "super_admin" : "admin",
+    isDefault: false,
+    status: "active",
+    addedByEmail: input.addedByEmail || "admin",
+    createdAt: now,
+    updatedAt: now,
+  };
+  db.adminAccounts = [...admins, record];
+  await writeLocalDb(db);
+  return record;
+}
+
+export async function setAdminAccountStatus(
+  adminId: string,
+  status: AdminAccountStatus
+): Promise<AdminAccountRecord | null> {
+  if (isSupabaseDatabaseConfigured()) {
+    return sbSetAdminStatus(adminId, status);
+  }
+  const db = await readLocalDb();
+  const item = (db.adminAccounts || []).find((a) => a.id === adminId);
+  if (!item) return null;
+  if (item.isDefault && status === "revoked") {
+    throw new Error("The default super admin cannot be revoked.");
+  }
+  item.status = status;
+  item.updatedAt = new Date().toISOString();
+  const user = db.users.find((u) => u.email.toLowerCase() === item.email.toLowerCase());
+  if (user) {
+    user.role = status === "active" ? "admin" : "host";
+  }
+  await writeLocalDb(db);
+  return item;
+}
+
+export async function removeAdminAccount(adminId: string): Promise<boolean> {
+  if (isSupabaseDatabaseConfigured()) {
+    return sbRemoveAdmin(adminId);
+  }
+  const db = await readLocalDb();
+  const list = db.adminAccounts || [];
+  const item = list.find((a) => a.id === adminId);
+  if (!item) return false;
+  if (item.isDefault) {
+    throw new Error("The default super admin cannot be deleted.");
+  }
+  const user = db.users.find((u) => u.email.toLowerCase() === item.email.toLowerCase());
+  if (user) {
+    user.role = "host";
+  }
+  db.adminAccounts = list.filter((a) => a.id !== adminId);
   await writeLocalDb(db);
   return true;
 }
