@@ -11,6 +11,9 @@ async function getDbClient() {
   return cookieClient ?? createServiceClient();
 }
 import type {
+  AdminAccountRecord,
+  AdminAccountStatus,
+  AdminRoleLevel,
   CashGift,
   DiscountCodeRecord,
   DiscountPlanTarget,
@@ -1485,6 +1488,84 @@ export async function sbIncrementDiscountCodeUsage(code: string): Promise<boolea
     p_code: code.trim(),
   });
   if (error) return false;
+  return Boolean(data);
+}
+
+function mapAdminAccount(r: Row): AdminAccountRecord {
+  return {
+    id: String(r.id),
+    userId: r.user_id ? String(r.user_id) : null,
+    email: String(r.email),
+    fullName: String(r.full_name || ""),
+    roleLevel: r.role_level === "super_admin" ? "super_admin" : "admin",
+    isDefault: Boolean(r.is_default),
+    status: r.status === "revoked" ? "revoked" : "active",
+    addedByEmail: r.added_by_email ? String(r.added_by_email) : null,
+    createdAt: String(r.created_at),
+    updatedAt: String(r.updated_at || r.created_at),
+  };
+}
+
+export async function sbListAdminAccounts(): Promise<AdminAccountRecord[] | null> {
+  const sb = await getDbClient();
+  if (!sb) return null;
+  const { data, error } = await sb
+    .from("admin_accounts")
+    .select("*")
+    .order("is_default", { ascending: false })
+    .order("created_at", { ascending: true });
+  if (error || !data) return null;
+  return data.map((r) => mapAdminAccount(r as Row));
+}
+
+export async function sbAddOrPromoteAdmin(input: {
+  email: string;
+  fullName: string;
+  password?: string;
+  roleLevel?: AdminRoleLevel;
+}): Promise<AdminAccountRecord> {
+  const sb = await getDbClient();
+  if (!sb) throw new Error("Supabase not configured.");
+  const { data, error } = await sb.rpc("admin_add_or_promote_admin", {
+    p_email: input.email.trim().toLowerCase(),
+    p_full_name: input.fullName.trim(),
+    p_password: input.password && input.password.trim() ? input.password : null,
+    p_role_level: input.roleLevel === "super_admin" ? "super_admin" : "admin",
+  });
+  if (error || !data) {
+    throw new Error(error?.message || "Could not add admin account.");
+  }
+  const rows = Array.isArray(data) ? data : [data];
+  if (!rows[0]) throw new Error("Could not save admin account.");
+  return mapAdminAccount(rows[0] as Row);
+}
+
+export async function sbSetAdminStatus(
+  adminId: string,
+  status: AdminAccountStatus
+): Promise<AdminAccountRecord | null> {
+  const sb = await getDbClient();
+  if (!sb) return null;
+  const { data, error } = await sb.rpc("admin_set_admin_status", {
+    p_admin_id: adminId,
+    p_status: status,
+  });
+  if (error) {
+    throw new Error(error.message || "Could not update admin status.");
+  }
+  const rows = Array.isArray(data) ? data : [data];
+  return rows[0] ? mapAdminAccount(rows[0] as Row) : null;
+}
+
+export async function sbRemoveAdmin(adminId: string): Promise<boolean> {
+  const sb = await getDbClient();
+  if (!sb) return false;
+  const { data, error } = await sb.rpc("admin_remove_admin", {
+    p_admin_id: adminId,
+  });
+  if (error) {
+    throw new Error(error.message || "Could not remove admin account.");
+  }
   return Boolean(data);
 }
 

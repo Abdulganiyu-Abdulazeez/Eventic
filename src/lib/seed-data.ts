@@ -1,5 +1,6 @@
 import { hashPassword } from "./session";
 import type {
+  AdminAccountRecord,
   DiscountCodeRecord,
   FullEventBundle,
   HostAccount,
@@ -15,6 +16,7 @@ export interface SeedDatabaseShape {
   settings: PlatformSettings;
   paymentTransactions?: PaymentTransactionRecord[];
   discountCodes?: DiscountCodeRecord[];
+  adminAccounts?: AdminAccountRecord[];
 }
 
 export function createSeedDatabase(): SeedDatabaseShape {
@@ -702,14 +704,31 @@ export function createSeedDatabase(): SeedDatabaseShape {
   const users: UserAccount[] = [
     {
       id: "admin-root-1",
-      fullName: "Eventic Admin",
-      email: "admin@eventic.ng",
+      fullName: "Abdulganiyu Abdulazeez",
+      email: "abdulganiyuabdulazeez20@gmail.com",
       phone: "+234 800 383 6842",
-      passwordHash: hashPassword("EventicAdmin2026!"),
+      passwordHash: process.env.DEFAULT_ADMIN_PASSWORD
+        ? hashPassword(process.env.DEFAULT_ADMIN_PASSWORD)
+        : "b24a32d877246ac7b6df5e0d18c6aba3:dd04397b013b2e53de8eb9740f6e5388ec529903a56d6cda7b023de7c11ace59c05d5fdfb209837105bcac3212a84a883872d61d018b5bf68ba679ec745a5a6d",
       authProvider: "email",
       emailVerified: true,
       role: "admin",
       createdAt: "2026-12-01T08:00:00.000Z",
+    },
+  ];
+
+  const adminAccounts: AdminAccountRecord[] = [
+    {
+      id: "admin-acc-default",
+      userId: "admin-root-1",
+      email: "abdulganiyuabdulazeez20@gmail.com",
+      fullName: "Abdulganiyu Abdulazeez",
+      roleLevel: "super_admin",
+      isDefault: true,
+      status: "active",
+      addedByEmail: "system",
+      createdAt: "2026-12-01T08:00:00.000Z",
+      updatedAt: "2026-12-01T08:00:00.000Z",
     },
   ];
 
@@ -729,5 +748,11 @@ export function createSeedDatabase(): SeedDatabaseShape {
     updatedAt: "2026-12-09T00:00:00.000Z",
   };
 
-  return { events: [weddingBundle, birthdayBundle], hosts, users, settings };
+  return {
+    events: [weddingBundle, birthdayBundle],
+    hosts,
+    users,
+    settings,
+    adminAccounts,
+  };
 }
