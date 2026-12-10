@@ -97,6 +97,11 @@ export async function GET(request: Request) {
       type: typeParam,
     });
     if (!error && data?.user) {
+      if (typeParam === "recovery") {
+        const resetUrl = new URL("/login", origin);
+        resetUrl.searchParams.set("mode", "set_new_password");
+        return NextResponse.redirect(resetUrl);
+      }
       await supabase.rpc("sync_verified_host_account", {
         p_full_name: (data.user.user_metadata?.full_name as string) || null,
         p_phone: (data.user.user_metadata?.phone as string) || null,

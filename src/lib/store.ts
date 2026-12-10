@@ -310,6 +310,59 @@ export async function authenticateEmailUser(
   };
 }
 
+export async function requestPasswordResetOtp(
+  email: string
+): Promise<{ sent: boolean; devOtp?: string }> {
+  const db = await readLocalDb();
+  const normalizedEmail = email.trim().toLowerCase();
+  const user = db.users.find(
+    (u) => u.email.toLowerCase() === normalizedEmail
+  );
+  if (!user) {
+    return { sent: true };
+  }
+
+  const otp = generateVerificationCode();
+  user.passwordResetCode = otp;
+  user.passwordResetExpiresAt = new Date(Date.now() + 15 * 60 * 1000).toISOString();
+  await writeLocalDb(db);
+  return { sent: true, devOtp: otp };
+}
+
+export async function resetPasswordWithOtp(input: {
+  email: string;
+  code: string;
+  newPassword: string;
+}): Promise<{ ok: boolean; error?: string }> {
+  if (input.newPassword.length < 6) {
+    return { ok: false, error: "New password must be at least 6 characters." };
+  }
+  const db = await readLocalDb();
+  const normalizedEmail = input.email.trim().toLowerCase();
+  const user = db.users.find(
+    (u) => u.email.toLowerCase() === normalizedEmail
+  );
+  if (!user || !user.passwordResetCode) {
+    return { ok: false, error: "Invalid or expired OTP code." };
+  }
+  if (
+    user.passwordResetExpiresAt &&
+    new Date(user.passwordResetExpiresAt).getTime() < Date.now()
+  ) {
+    return { ok: false, error: "This OTP has expired. Request a new code." };
+  }
+  if (user.passwordResetCode !== input.code.trim()) {
+    return { ok: false, error: "Incorrect OTP code. Please check and try again." };
+  }
+
+  user.passwordHash = hashPassword(input.newPassword);
+  user.passwordResetCode = undefined;
+  user.passwordResetExpiresAt = undefined;
+  user.emailVerified = true;
+  await writeLocalDb(db);
+  return { ok: true };
+}
+
 export async function signInOrCreateGoogleUser(input: {
   email: string;
   fullName: string;

@@ -21,6 +21,8 @@ export interface UserAccount {
   authProvider: "email" | "google";
   emailVerified: boolean;
   verificationCode?: string;
+  passwordResetCode?: string;
+  passwordResetExpiresAt?: string;
   role: UserRole;
   createdAt: string;
 }
