@@ -91,7 +91,10 @@ export async function updateSession(request: NextRequest) {
       loginUrl.pathname = "/login";
       const nextTarget = `${pathname}${request.nextUrl.search}`;
       loginUrl.searchParams.set("next", nextTarget);
-      if (pathname.startsWith("/checkout")) {
+      if (
+        pathname.startsWith("/checkout") ||
+        request.nextUrl.searchParams.get("setup") === "1"
+      ) {
         loginUrl.searchParams.set("mode", "signup");
       }
       return NextResponse.redirect(loginUrl);

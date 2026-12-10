@@ -34,6 +34,47 @@ export function generatePaystackReference(prefix = "EVT"): string {
   return `${prefix}_${Date.now()}_${rand}`;
 }
 
+async function fetchPaystackWithRetry(
+  url: string,
+  init: RequestInit,
+  options?: { retries?: number; timeoutMs?: number }
+): Promise<Response> {
+  const retries = options?.retries ?? 3;
+  const timeoutMs = options?.timeoutMs ?? 12000;
+  let lastError: unknown;
+
+  for (let attempt = 1; attempt <= retries; attempt++) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const response = await fetch(url, {
+        ...init,
+        cache: "no-store",
+        signal: controller.signal,
+      });
+      clearTimeout(timer);
+
+      // Retry transient 5xx / 429 errors from Paystack edge/gateway
+      if ((response.status >= 500 || response.status === 429) && attempt < retries) {
+        await new Promise((r) => setTimeout(r, 450 * attempt * attempt));
+        continue;
+      }
+      return response;
+    } catch (err) {
+      clearTimeout(timer);
+      lastError = err;
+      if (attempt < retries) {
+        await new Promise((r) => setTimeout(r, 450 * attempt * attempt));
+        continue;
+      }
+    }
+  }
+
+  throw lastError instanceof Error
+    ? lastError
+    : new Error("Network error reaching payment verification endpoint.");
+}
+
 export async function listNigerianBanks(): Promise<NigerianBank[]> {
   const secretKey = process.env.PAYSTACK_SECRET_KEY;
   if (!secretKey) {
@@ -41,10 +82,13 @@ export async function listNigerianBanks(): Promise<NigerianBank[]> {
   }
 
   try {
-    const res = await fetch("https://api.paystack.co/bank?country=nigeria", {
-      headers: { Authorization: `Bearer ${secretKey}` },
-      next: { revalidate: 3600 },
-    });
+    const res = await fetchPaystackWithRetry(
+      "https://api.paystack.co/bank?country=nigeria",
+      {
+        headers: { Authorization: `Bearer ${secretKey}` },
+      },
+      { retries: 2, timeoutMs: 8000 }
+    );
     const data = (await res.json()) as {
       status?: boolean;
       data?: Array<{ name: string; code: string; active?: boolean }>;
@@ -78,13 +122,14 @@ export async function resolveBankAccount(
     };
   }
 
-  const res = await fetch(
+  const res = await fetchPaystackWithRetry(
     `https://api.paystack.co/bank/resolve?account_number=${encodeURIComponent(
       cleanAcc
     )}&bank_code=${encodeURIComponent(bankCode)}`,
     {
       headers: { Authorization: `Bearer ${secretKey}` },
-    }
+    },
+    { retries: 2, timeoutMs: 10000 }
   );
   const data = (await res.json()) as {
     status?: boolean;
@@ -108,7 +153,7 @@ export async function resolveBankAccount(
 /**
  * Dynamically creates a Paystack Subaccount for a celebrant/host so that
  * incoming cash gifts and Aso Ebi payments automatically settle into their
- * Nigerian bank account while Eventic retains its configured platform fee %.
+ * Nigerian bank account while Eventic retains its configured platform fee % (default 0%).
  */
 export async function createDynamicSubaccount(input: {
   businessName: string;
@@ -139,19 +184,23 @@ export async function createDynamicSubaccount(input: {
     };
   }
 
-  const res = await fetch("https://api.paystack.co/subaccount", {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${secretKey}`,
-      "Content-Type": "application/json",
+  const res = await fetchPaystackWithRetry(
+    "https://api.paystack.co/subaccount",
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${secretKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        business_name: input.businessName.slice(0, 80),
+        settlement_bank: input.bankCode,
+        account_number: cleanAcc,
+        percentage_charge: Math.max(0, Math.min(25, Number(input.percentageCharge ?? 0))),
+      }),
     },
-    body: JSON.stringify({
-      business_name: input.businessName.slice(0, 80),
-      settlement_bank: input.bankCode,
-      account_number: cleanAcc,
-      percentage_charge: Math.max(0, Math.min(25, Number(input.percentageCharge ?? 0))),
-    }),
-  });
+    { retries: 2, timeoutMs: 12000 }
+  );
 
   const data = (await res.json()) as {
     status?: boolean;
@@ -220,14 +269,18 @@ export async function initializePaystackTransaction(
     body.bearer = "subaccount";
   }
 
-  const response = await fetch("https://api.paystack.co/transaction/initialize", {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${secretKey}`,
-      "Content-Type": "application/json",
+  const response = await fetchPaystackWithRetry(
+    "https://api.paystack.co/transaction/initialize",
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${secretKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(body),
     },
-    body: JSON.stringify(body),
-  });
+    { retries: 3, timeoutMs: 12000 }
+  );
 
   const data = (await response.json()) as {
     status: boolean;
@@ -248,37 +301,145 @@ export async function initializePaystackTransaction(
   };
 }
 
-export async function verifyPaystackTransaction(reference: string): Promise<{
+export interface PaystackVerifyResult {
   verified: boolean;
+  state: "verified" | "pending" | "failed" | "network_error";
   mode: "live" | "simulator";
   amountNgn?: number;
-}> {
+  paystackStatus?: string;
+  transactionId?: string;
+  gatewayResponse?: string;
+  error?: string;
+}
+
+export async function verifyPaystackTransaction(
+  reference: string,
+  expectedAmountNgn?: number
+): Promise<PaystackVerifyResult> {
   const secretKey = process.env.PAYSTACK_SECRET_KEY;
 
   if (!secretKey) {
+    const ok = reference.startsWith("EVT");
     return {
-      verified: reference.startsWith("EVT"),
+      verified: ok,
+      state: ok ? "verified" : "failed",
       mode: "simulator",
+      amountNgn: expectedAmountNgn,
+      paystackStatus: ok ? "success" : "failed",
     };
   }
 
-  const response = await fetch(
-    `https://api.paystack.co/transaction/verify/${encodeURIComponent(reference)}`,
-    {
-      headers: { Authorization: `Bearer ${secretKey}` },
+  try {
+    const response = await fetchPaystackWithRetry(
+      `https://api.paystack.co/transaction/verify/${encodeURIComponent(reference)}`,
+      {
+        headers: { Authorization: `Bearer ${secretKey}` },
+      },
+      { retries: 3, timeoutMs: 12000 }
+    );
+
+    const data = (await response.json()) as {
+      status?: boolean;
+      message?: string;
+      data?: {
+        id?: number | string;
+        status?: string;
+        amount?: number;
+        currency?: string;
+        gateway_response?: string;
+      };
+    };
+
+    if (!response.ok && response.status >= 500) {
+      return {
+        verified: false,
+        state: "network_error",
+        mode: "live",
+        error: data.message || `Payment gateway returned HTTP ${response.status}.`,
+      };
     }
-  );
 
-  const data = (await response.json()) as {
-    status: boolean;
-    data?: { status: string; amount: number };
-  };
+    const tx = data.data;
+    const paystackStatus = tx?.status?.toLowerCase() || "";
+    const paidAmountNgn =
+      typeof tx?.amount === "number" ? Math.round(tx.amount / 100) : undefined;
 
-  return {
-    verified: Boolean(data.status && data.data?.status === "success"),
-    mode: "live",
-    amountNgn: data.data ? Math.round(data.data.amount / 100) : undefined,
-  };
+    if (data.status && paystackStatus === "success") {
+      // Strictly verify currency and paid amount against our server ledger
+      if (tx?.currency && tx.currency.toUpperCase() !== "NGN") {
+        return {
+          verified: false,
+          state: "failed",
+          mode: "live",
+          amountNgn: paidAmountNgn,
+          paystackStatus,
+          error: `Unexpected currency: ${tx.currency}`,
+        };
+      }
+      if (
+        typeof expectedAmountNgn === "number" &&
+        expectedAmountNgn > 0 &&
+        typeof paidAmountNgn === "number" &&
+        paidAmountNgn < expectedAmountNgn
+      ) {
+        return {
+          verified: false,
+          state: "failed",
+          mode: "live",
+          amountNgn: paidAmountNgn,
+          paystackStatus,
+          error: `Paid amount (₦${paidAmountNgn.toLocaleString()}) is less than required amount (₦${expectedAmountNgn.toLocaleString()}).`,
+        };
+      }
+
+      return {
+        verified: true,
+        state: "verified",
+        mode: "live",
+        amountNgn: paidAmountNgn,
+        paystackStatus,
+        transactionId: tx?.id ? String(tx.id) : undefined,
+        gatewayResponse: tx?.gateway_response,
+      };
+    }
+
+    if (
+      paystackStatus === "ongoing" ||
+      paystackStatus === "pending" ||
+      paystackStatus === "processing" ||
+      paystackStatus === "queued"
+    ) {
+      return {
+        verified: false,
+        state: "pending",
+        mode: "live",
+        amountNgn: paidAmountNgn,
+        paystackStatus,
+        gatewayResponse: tx?.gateway_response,
+        error: "Transaction is still processing at the bank. Please re-check in a few seconds.",
+      };
+    }
+
+    return {
+      verified: false,
+      state: "failed",
+      mode: "live",
+      amountNgn: paidAmountNgn,
+      paystackStatus: paystackStatus || "unknown",
+      gatewayResponse: tx?.gateway_response,
+      error: tx?.gateway_response || data.message || "Payment was not completed.",
+    };
+  } catch (err) {
+    return {
+      verified: false,
+      state: "network_error",
+      mode: "live",
+      error:
+        err instanceof Error
+          ? err.message
+          : "Network timeout while double-checking transaction with payment processor.",
+    };
+  }
 }
 
 export function verifyPaystackWebhookSignature(
@@ -293,8 +454,11 @@ export function verifyPaystackWebhookSignature(
     .update(rawBody)
     .digest("hex");
 
-  return crypto.timingSafeEqual(
-    Buffer.from(expected, "utf8"),
-    Buffer.from(signature, "utf8")
-  );
+  const expectedBuf = Buffer.from(expected, "utf8");
+  const sigBuf = Buffer.from(signature.trim(), "utf8");
+  if (expectedBuf.length !== sigBuf.length) {
+    return false;
+  }
+
+  return crypto.timingSafeEqual(expectedBuf, sigBuf);
 }

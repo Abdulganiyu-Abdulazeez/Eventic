@@ -2,6 +2,7 @@ import { hashPassword } from "./session";
 import type {
   FullEventBundle,
   HostAccount,
+  PaymentTransactionRecord,
   PlatformSettings,
   UserAccount,
 } from "./types";
@@ -11,6 +12,7 @@ export interface SeedDatabaseShape {
   hosts: HostAccount[];
   users: UserAccount[];
   settings: PlatformSettings;
+  paymentTransactions?: PaymentTransactionRecord[];
 }
 
 export function createSeedDatabase(): SeedDatabaseShape {

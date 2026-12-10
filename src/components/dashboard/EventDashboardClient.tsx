@@ -188,7 +188,7 @@ export function EventDashboardClient({
   }
 
   async function handleCopyLink() {
-    const url = `${window.location.origin}/e/${bundle.event.slug}`;
+    const url = `${window.location.origin}/${bundle.event.slug}`;
     await navigator.clipboard.writeText(url);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
@@ -557,7 +557,7 @@ export function EventDashboardClient({
               {bundle.event.isPublished ? "Live" : "Draft"}
             </button>
             <Link
-              href={`/e/${bundle.event.slug}`}
+              href={`/${bundle.event.slug}`}
               target="_blank"
               className="inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-bold transition hover:opacity-90"
               style={{

@@ -18,18 +18,23 @@ import {
   sbCreateGiftPledge,
   sbCreateHost,
   sbCreateOutfitOrder,
+  sbCreatePaymentTransaction,
   sbDeleteEventBySlug,
   sbDeleteHost,
   sbDeleteOutfitItem,
   sbDeleteWishlistGift,
+  sbGetEventByPaystackReference,
   sbGetEventBySlug,
+  sbGetPaymentTransactionByReference,
   sbGetPlatformSettings,
   sbListEvents,
   sbListHosts,
+  sbListPendingPaymentTransactionsForHost,
   sbMarkReferencePaid,
   sbToggleRsvpCheckIn,
   sbUpdateEvent,
   sbUpdateHost,
+  sbUpdatePaymentTransaction,
   sbUpdatePlatformSettings,
 } from "./supabase/repository";
 import type {
@@ -42,6 +47,9 @@ import type {
   HostSignupStatus,
   OutfitItem,
   OutfitOrder,
+  PaymentTransactionKind,
+  PaymentTransactionRecord,
+  PaymentTransactionStatus,
   PlatformSettings,
   RsvpRecord,
   ScheduleItem,
@@ -79,7 +87,11 @@ function hydrateDatabase(raw: Partial<SeedDatabaseShape>): SeedDatabaseShape {
     ...(raw.settings || {}),
   };
 
-  return { events, hosts, users, settings };
+  const paymentTransactions = Array.isArray(raw.paymentTransactions)
+    ? raw.paymentTransactions
+    : [];
+
+  return { events, hosts, users, settings, paymentTransactions };
 }
 
 async function readLocalDb(): Promise<SeedDatabaseShape> {
@@ -102,14 +114,57 @@ function makeId(prefix: string): string {
   return `${prefix}-${crypto.randomBytes(6).toString("hex")}`;
 }
 
+const RESERVED_SLUGS = new Set([
+  "admin",
+  "api",
+  "auth",
+  "checkout",
+  "dashboard",
+  "e",
+  "login",
+  "logout",
+  "register",
+  "signup",
+  "signin",
+  "pricing",
+  "settings",
+  "uploads",
+  "favicon.ico",
+  "robots.txt",
+  "sitemap.xml",
+]);
+
 export function slugifyEvent(input: string): string {
-  return (
-    input
+  const cleaned = input
+    .replace(/^#+/, "")
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 48);
+
+  if (!cleaned) {
+    return `event-${crypto.randomBytes(3).toString("hex")}`;
+  }
+  if (RESERVED_SLUGS.has(cleaned)) {
+    return `${cleaned}-event`;
+  }
+  return cleaned;
+}
+
+export function slugifyHashtag(hashtag?: string, fallbackTitle?: string): string {
+  const raw = (hashtag || "").replace(/^#+/, "").trim();
+  if (raw) {
+    const compact = raw
       .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/[^a-z0-9-]+/g, "")
       .replace(/^-+|-+$/g, "")
-      .slice(0, 48) || `event-${crypto.randomBytes(3).toString("hex")}`
-  );
+      .slice(0, 48);
+    if (compact) {
+      return RESERVED_SLUGS.has(compact) ? `${compact}-event` : compact;
+    }
+  }
+  return slugifyEvent(fallbackTitle || "event");
 }
 
 export function generateAccessCode(slug: string): string {
@@ -479,15 +534,32 @@ export async function listEvents(): Promise<FullEventBundle[]> {
 export async function getEventBySlug(
   slug: string
 ): Promise<FullEventBundle | null> {
+  const clean = decodeURIComponent(slug).replace(/^#+/, "").trim();
+  if (!clean) return null;
   if (isSupabaseDatabaseConfigured()) {
-    const remote = await sbGetEventBySlug(slug);
+    const remote = await sbGetEventBySlug(clean);
     if (remote) return remote;
   }
   const db = await readLocalDb();
+  const lower = clean.toLowerCase();
   return (
-    db.events.find((b) => b.event.slug.toLowerCase() === slug.toLowerCase()) ??
-    null
+    db.events.find(
+      (b) =>
+        b.event.slug.toLowerCase() === lower ||
+        b.event.hashtag.replace(/^#+/, "").toLowerCase() === lower
+    ) ?? null
   );
+}
+
+export async function getEventByPaystackReference(
+  reference: string
+): Promise<FullEventBundle | null> {
+  if (!reference) return null;
+  if (isSupabaseDatabaseConfigured()) {
+    return sbGetEventByPaystackReference(reference);
+  }
+  const db = await readLocalDb();
+  return db.events.find((b) => b.event.paystackReference === reference) ?? null;
 }
 
 export async function createEvent(input: {
@@ -518,55 +590,52 @@ export async function createEvent(input: {
   contacts?: EventRecord["contacts"];
   paystackReference?: string;
 }): Promise<FullEventBundle> {
-  const db = await readLocalDb();
-  let candidateSlug = slugifyEvent(input.slug || input.title);
-  if (db.events.some((b) => b.event.slug === candidateSlug)) {
-    candidateSlug = `${candidateSlug}-${crypto.randomBytes(2).toString("hex")}`;
+  // Check idempotency by Paystack reference first
+  if (input.paystackReference) {
+    const existing = await getEventByPaystackReference(input.paystackReference);
+    if (existing) return existing;
   }
 
-  let resolvedHostId = input.hostId || "host-amara";
-  if (input.hostEmail?.trim()) {
-    const emailLower = input.hostEmail.trim().toLowerCase();
-    let host = db.hosts.find((h) => h.email.toLowerCase() === emailLower);
-    if (!host) {
-      host = {
-        id: makeId("host"),
-        fullName: input.celebrantNames.trim(),
-        email: emailLower,
-        phone: input.hostPhone?.trim() || "—",
-        city: input.city.trim(),
-        plannedEventType: input.eventType,
-        planTier: input.planTier,
-        status: db.settings.requireHostApproval ? "pending" : "approved",
-        notes: input.paystackReference
-          ? `Paid via Paystack (${input.paystackReference})`
-          : "Created via checkout",
-        createdAt: new Date().toISOString(),
-      };
-      db.hosts.unshift(host);
-    }
-    resolvedHostId = host.id;
-  }
+  const settings = await getPlatformSettings();
+  let candidateSlug = input.slug
+    ? slugifyEvent(input.slug)
+    : slugifyHashtag(input.hashtag, input.title);
 
   const primaryColor = normalizeHex(
     input.primaryColor,
-    db.settings.defaultPrimaryColor
+    settings.defaultPrimaryColor
   );
   const secondaryColor = normalizeHex(
     input.secondaryColor,
-    db.settings.defaultSecondaryColor
+    settings.defaultSecondaryColor
   );
 
-  const eventId = makeId("ev");
-  const hashtagClean =
-    input.hashtag?.trim() ||
-    `#${candidateSlug.replace(/-/g, "").toUpperCase().slice(0, 12)}`;
+  const rawHashtag = input.hashtag?.replace(/^#+/, "").trim();
+  const hashtagClean = rawHashtag
+    ? `#${rawHashtag.replace(/\s+/g, "")}`
+    : `#${candidateSlug.replace(/-/g, "").toUpperCase().slice(0, 18)}`;
 
-  const newEvent: EventRecord = {
-    id: eventId,
-    hostId: resolvedHostId,
+  const defaultSchedule = [
+    {
+      timeLabel: "11:00 AM",
+      title: "Guest Arrival & Check-In",
+      description: "Show your RSVP access code at the entrance.",
+    },
+    {
+      timeLabel: "12:30 PM",
+      title: "Main Ceremony",
+      description: "Opening remarks, blessings, and ceremony.",
+    },
+    {
+      timeLabel: "2:30 PM",
+      title: "Dining & Music",
+      description: "Dinner is served followed by photography and music.",
+    },
+  ];
+
+  const baseEventFields = {
     slug: candidateSlug,
-    hashtag: hashtagClean.startsWith("#") ? hashtagClean : `#${hashtagClean}`,
+    hashtag: hashtagClean,
     eventType: input.eventType,
     title: input.title.trim(),
     subtitle:
@@ -621,9 +690,9 @@ export async function createEvent(input: {
       source: input.celebrantNames.trim(),
     },
     bankDetails: input.bankDetails || {
-      bankName: "GTBank",
+      bankName: "",
       accountName: input.celebrantNames.trim(),
-      accountNumber: "0123456789",
+      accountNumber: "",
     },
     contacts: input.contacts?.length
       ? input.contacts
@@ -637,45 +706,86 @@ export async function createEvent(input: {
         ],
     rsvpDeadline: input.eventDate.slice(0, 10),
     guestCapacity:
-      input.guestCapacity || (input.planTier === "celebration" ? 250 : 600),
+      input.guestCapacity ||
+      (input.planTier === "celebration"
+        ? 250
+        : input.planTier === "royal"
+        ? 1000
+        : 5000),
     enableWelcomeCurtain: input.eventType === "wedding",
     enableCustomGifts: true,
     enableCashGifts: true,
     enableOutfitBooking: true,
     planTier: input.planTier,
-    paymentStatus: "paid",
-    isPublished: !db.settings.requireHostApproval,
+    paymentStatus: "paid" as const,
+    paystackReference: input.paystackReference,
+    isPublished: !settings.requireHostApproval,
+  };
+
+  // Production Supabase path: keep auth.uid() intact and NEVER touch local filesystem
+  if (isSupabaseDatabaseConfigured()) {
+    if (!input.hostId) {
+      throw new Error("Authenticated host account is required to create an event.");
+    }
+    const remote = await sbCreateEvent({
+      ...baseEventFields,
+      hostId: input.hostId,
+      defaultSchedule,
+    });
+    if (!remote) {
+      throw new Error("Could not create event in Supabase database.");
+    }
+    return remote;
+  }
+
+  // Local JSON store path (dev only)
+  const db = await readLocalDb();
+  if (db.events.some((b) => b.event.slug === candidateSlug)) {
+    candidateSlug = `${candidateSlug}-${crypto.randomBytes(2).toString("hex")}`;
+  }
+
+  const resolvedHostId = input.hostId || "host-amara";
+  if (input.hostEmail?.trim()) {
+    const emailLower = input.hostEmail.trim().toLowerCase();
+    const existingHost = db.hosts.find((h) => h.email.toLowerCase() === emailLower);
+    if (!existingHost) {
+      db.hosts.unshift({
+        id: resolvedHostId,
+        fullName: input.celebrantNames.trim(),
+        email: emailLower,
+        phone: input.hostPhone?.trim() || "—",
+        city: input.city.trim(),
+        plannedEventType: input.eventType,
+        planTier: input.planTier,
+        status: db.settings.requireHostApproval ? "pending" : "approved",
+        emailVerified: true,
+        notes: input.paystackReference
+          ? `Paid (${input.paystackReference})`
+          : "Created from Host Dashboard",
+        createdAt: new Date().toISOString(),
+      });
+    }
+  }
+
+  const eventId = makeId("ev");
+  const newEvent: EventRecord = {
+    id: eventId,
+    hostId: resolvedHostId,
+    ...baseEventFields,
+    slug: candidateSlug,
     createdAt: new Date().toISOString(),
   };
 
   const bundle: FullEventBundle = {
     event: newEvent,
-    schedule: [
-      {
-        id: makeId("sch"),
-        eventId,
-        timeLabel: "11:00 AM",
-        title: "Guest Arrival & Check-In",
-        description: "Show your RSVP access code at the entrance.",
-        sortOrder: 1,
-      },
-      {
-        id: makeId("sch"),
-        eventId,
-        timeLabel: "12:30 PM",
-        title: "Main Ceremony",
-        description: "Opening remarks, blessings, and ceremony.",
-        sortOrder: 2,
-      },
-      {
-        id: makeId("sch"),
-        eventId,
-        timeLabel: "2:30 PM",
-        title: "Dining & Music",
-        description: "Dinner is served followed by photography and music.",
-        sortOrder: 3,
-      },
-    ],
+    schedule: defaultSchedule.map((s, idx) => ({
+      id: makeId("sch"),
+      eventId,
+      timeLabel: s.timeLabel,
+      title: s.title,
+      description: s.description,
+      sortOrder: idx + 1,
+    })),
     gifts: [],
     pledges: [],
     cashGifts: [],
@@ -683,47 +793,6 @@ export async function createEvent(input: {
     outfitOrders: [],
     rsvps: [],
   };
-
-  if (isSupabaseDatabaseConfigured()) {
-    const remote = await sbCreateEvent({
-      hostId: newEvent.hostId,
-      slug: newEvent.slug,
-      hashtag: newEvent.hashtag,
-      eventType: newEvent.eventType,
-      title: newEvent.title,
-      subtitle: newEvent.subtitle,
-      celebrantNames: newEvent.celebrantNames,
-      tagline: newEvent.tagline,
-      heroImageUrl: newEvent.heroImageUrl,
-      venueImageUrl: newEvent.venueImageUrl,
-      eventDate: newEvent.eventDate,
-      eventEndTime: newEvent.eventEndTime,
-      city: newEvent.city,
-      venueName: newEvent.venueName,
-      venueAddress: newEvent.venueAddress,
-      mapUrl: newEvent.mapUrl,
-      publicTransportDirections: newEvent.publicTransportDirections,
-      dressCodeTitle: newEvent.dressCodeTitle,
-      dressCodeNote: newEvent.dressCodeNote,
-      primaryColor: newEvent.primaryColor,
-      secondaryColor: newEvent.secondaryColor,
-      colorSwatches: newEvent.colorSwatches,
-      prayerOrQuote: newEvent.prayerOrQuote,
-      bankDetails: newEvent.bankDetails,
-      contacts: newEvent.contacts,
-      rsvpDeadline: newEvent.rsvpDeadline,
-      guestCapacity: newEvent.guestCapacity,
-      enableWelcomeCurtain: newEvent.enableWelcomeCurtain,
-      planTier: newEvent.planTier,
-      isPublished: newEvent.isPublished,
-      defaultSchedule: bundle.schedule.map((s) => ({
-        timeLabel: s.timeLabel,
-        title: s.title,
-        description: s.description,
-      })),
-    });
-    if (remote) return remote;
-  }
 
   db.events.unshift(bundle);
   await writeLocalDb(db);
@@ -1176,6 +1245,113 @@ export async function createOutfitOrder(
   bundle.outfitOrders.unshift(order);
   await writeLocalDb(db);
   return order;
+}
+
+export async function createPaymentTransaction(input: {
+  reference: string;
+  kind: PaymentTransactionKind;
+  expectedAmountNgn: number;
+  hostUserId?: string;
+  customerEmail: string;
+  eventSlug?: string;
+  payload: Record<string, unknown>;
+}): Promise<PaymentTransactionRecord> {
+  if (isSupabaseDatabaseConfigured()) {
+    const remote = await sbCreatePaymentTransaction(input);
+    if (remote) return remote;
+  }
+  const db = await readLocalDb();
+  const now = new Date().toISOString();
+  const tx: PaymentTransactionRecord = {
+    id: makeId("ptx"),
+    reference: input.reference,
+    kind: input.kind,
+    status: "pending",
+    expectedAmountNgn: Math.round(input.expectedAmountNgn),
+    currency: "NGN",
+    hostUserId: input.hostUserId,
+    customerEmail: input.customerEmail,
+    eventSlug: input.eventSlug,
+    payload: input.payload || {},
+    verificationAttempts: 0,
+    createdAt: now,
+    updatedAt: now,
+  };
+  db.paymentTransactions = [tx, ...(db.paymentTransactions || [])];
+  await writeLocalDb(db);
+  return tx;
+}
+
+export async function getPaymentTransactionByReference(
+  reference: string
+): Promise<PaymentTransactionRecord | null> {
+  if (!reference) return null;
+  if (isSupabaseDatabaseConfigured()) {
+    return sbGetPaymentTransactionByReference(reference);
+  }
+  const db = await readLocalDb();
+  return (db.paymentTransactions || []).find((t) => t.reference === reference) ?? null;
+}
+
+export async function listPendingPaymentTransactionsForHost(
+  hostUserId: string
+): Promise<PaymentTransactionRecord[]> {
+  if (!hostUserId) return [];
+  if (isSupabaseDatabaseConfigured()) {
+    return sbListPendingPaymentTransactionsForHost(hostUserId);
+  }
+  const db = await readLocalDb();
+  const cutoff = Date.now() - 72 * 60 * 60 * 1000;
+  return (db.paymentTransactions || []).filter(
+    (t) =>
+      t.hostUserId === hostUserId &&
+      t.kind === "event_checkout" &&
+      (t.status === "pending" || t.status === "verifying") &&
+      new Date(t.createdAt).getTime() >= cutoff
+  );
+}
+
+export async function updatePaymentTransaction(
+  reference: string,
+  patch: Partial<{
+    status: PaymentTransactionStatus;
+    paidAmountNgn: number;
+    paystackStatus: string;
+    paystackTransactionId: string;
+    verificationAttempts: number;
+    lastError: string | null;
+    fulfilledEntityId: string;
+    fulfilledSlug: string;
+    verifiedAt: string;
+    fulfilledAt: string;
+  }>
+): Promise<PaymentTransactionRecord | null> {
+  if (isSupabaseDatabaseConfigured()) {
+    return sbUpdatePaymentTransaction(reference, patch);
+  }
+  const db = await readLocalDb();
+  const list = db.paymentTransactions || [];
+  const tx = list.find((t) => t.reference === reference);
+  if (!tx) return null;
+  if (patch.status !== undefined) tx.status = patch.status;
+  if (patch.paidAmountNgn !== undefined) tx.paidAmountNgn = patch.paidAmountNgn;
+  if (patch.paystackStatus !== undefined) tx.paystackStatus = patch.paystackStatus;
+  if (patch.paystackTransactionId !== undefined) {
+    tx.paystackTransactionId = patch.paystackTransactionId;
+  }
+  if (patch.verificationAttempts !== undefined) {
+    tx.verificationAttempts = patch.verificationAttempts;
+  }
+  if (patch.lastError !== undefined) {
+    tx.lastError = patch.lastError === null ? undefined : patch.lastError;
+  }
+  if (patch.fulfilledEntityId !== undefined) tx.fulfilledEntityId = patch.fulfilledEntityId;
+  if (patch.fulfilledSlug !== undefined) tx.fulfilledSlug = patch.fulfilledSlug;
+  if (patch.verifiedAt !== undefined) tx.verifiedAt = patch.verifiedAt;
+  if (patch.fulfilledAt !== undefined) tx.fulfilledAt = patch.fulfilledAt;
+  tx.updatedAt = new Date().toISOString();
+  await writeLocalDb(db);
+  return tx;
 }
 
 export async function markReferencePaid(reference: string): Promise<boolean> {

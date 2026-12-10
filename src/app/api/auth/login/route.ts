@@ -8,6 +8,7 @@ export async function POST(request: Request) {
     const email = String(body.email || "").trim().toLowerCase();
     const password = String(body.password || "");
     const requireAdmin = Boolean(body.requireAdmin);
+    const next = typeof body.next === "string" && body.next.startsWith("/") ? body.next : "/dashboard";
 
     if (!email || !password) {
       return NextResponse.json(
@@ -25,12 +26,15 @@ export async function POST(request: Request) {
     }
 
     if (result.status === "unverified") {
+      const verificationUrl = `/auth/callback?local_token=${encodeURIComponent(
+        result.verificationCode
+      )}&email=${encodeURIComponent(result.email)}&next=${encodeURIComponent(next)}`;
       return NextResponse.json(
         {
-          error: "Verify your email before signing in.",
+          error: "Verify your email link before signing in.",
           requiresVerification: true,
           email: result.email,
-          devVerificationCode: result.verificationCode,
+          verificationUrl,
         },
         { status: 403 }
       );

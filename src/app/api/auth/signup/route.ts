@@ -8,6 +8,7 @@ export async function POST(request: Request) {
     const email = String(body.email || "").trim().toLowerCase();
     const phone = String(body.phone || "").trim();
     const password = String(body.password || "");
+    const next = typeof body.next === "string" && body.next.startsWith("/") ? body.next : "/dashboard";
 
     if (!fullName || !email || password.length < 6) {
       return NextResponse.json(
@@ -23,11 +24,15 @@ export async function POST(request: Request) {
       password,
     });
 
+    const verificationUrl = `/auth/callback?local_token=${encodeURIComponent(
+      verificationCode
+    )}&email=${encodeURIComponent(email)}&next=${encodeURIComponent(next)}`;
+
     return NextResponse.json(
       {
         requiresVerification: true,
         email,
-        devVerificationCode: verificationCode,
+        verificationUrl,
       },
       { status: 201 }
     );

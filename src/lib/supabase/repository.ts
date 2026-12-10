@@ -20,6 +20,9 @@ import type {
   HostSignupStatus,
   OutfitItem,
   OutfitOrder,
+  PaymentTransactionKind,
+  PaymentTransactionRecord,
+  PaymentTransactionStatus,
   PlatformSettings,
   RsvpRecord,
   ScheduleItem,
@@ -75,6 +78,7 @@ function mapEvent(r: Row): EventRecord {
     enableOutfitBooking: Boolean(r.enable_outfit_booking),
     planTier: (r.plan_tier as EventRecord["planTier"]) || "royal",
     paymentStatus: (r.payment_status as EventRecord["paymentStatus"]) || "paid",
+    paystackReference: r.paystack_reference ? String(r.paystack_reference) : undefined,
     isPublished: Boolean(r.is_published),
     isDemo: Boolean(r.is_demo),
     createdAt: String(r.created_at),
@@ -254,10 +258,13 @@ function mapSettings(r: Row): PlatformSettings {
 async function resolveEventIdBySlug(slug: string): Promise<string | null> {
   const sb = await getDbClient();
   if (!sb) return null;
+  const clean = decodeURIComponent(slug).replace(/^#/, "").trim();
+  if (!clean) return null;
   const { data } = await sb
     .from("events")
     .select("id")
-    .ilike("slug", slug)
+    .or(`slug.ilike.${clean},hashtag.ilike.#${clean},hashtag.ilike.${clean}`)
+    .limit(1)
     .maybeSingle();
   return data?.id ? String(data.id) : null;
 }
@@ -473,13 +480,42 @@ export async function sbGetEventBySlug(
 ): Promise<FullEventBundle | null> {
   const sb = await getDbClient();
   if (!sb) return null;
+  const clean = decodeURIComponent(slug).replace(/^#/, "").trim();
+  if (!clean) return null;
   const { data, error } = await sb
     .from("events")
     .select("*")
-    .ilike("slug", slug)
+    .or(`slug.ilike.${clean},hashtag.ilike.#${clean},hashtag.ilike.${clean}`)
+    .limit(1)
     .maybeSingle();
   if (error || !data) return null;
   return hydrateBundle(data as Row);
+}
+
+export async function sbGetEventByPaystackReference(
+  reference: string
+): Promise<FullEventBundle | null> {
+  const sb = await getDbClient();
+  if (!sb) return null;
+  const { data, error } = await sb
+    .from("events")
+    .select("*")
+    .eq("paystack_reference", reference)
+    .maybeSingle();
+  if (error || !data) return null;
+  return hydrateBundle(data as Row);
+}
+
+export async function sbSlugExists(slug: string): Promise<boolean> {
+  const sb = await getDbClient();
+  if (!sb) return false;
+  const { data } = await sb
+    .from("events")
+    .select("id")
+    .ilike("slug", slug)
+    .limit(1)
+    .maybeSingle();
+  return Boolean(data?.id);
 }
 
 export async function sbCreateEvent(input: {
@@ -512,17 +548,29 @@ export async function sbCreateEvent(input: {
   guestCapacity: number;
   enableWelcomeCurtain: boolean;
   planTier: EventRecord["planTier"];
+  paystackReference?: string;
   isPublished: boolean;
   defaultSchedule: Array<{ timeLabel: string; title: string; description: string }>;
 }): Promise<FullEventBundle | null> {
   const sb = await getDbClient();
   if (!sb) return null;
 
+  // Idempotency guard: if this payment reference already created an event, return it
+  if (input.paystackReference) {
+    const existing = await sbGetEventByPaystackReference(input.paystackReference);
+    if (existing) return existing;
+  }
+
+  let finalSlug = input.slug;
+  if (await sbSlugExists(finalSlug)) {
+    finalSlug = `${finalSlug}-${crypto.randomBytes(2).toString("hex")}`;
+  }
+
   const { data: created, error } = await sb
     .from("events")
     .insert({
       host_id: input.hostId,
-      slug: input.slug,
+      slug: finalSlug,
       hashtag: input.hashtag,
       event_type: input.eventType,
       title: input.title,
@@ -554,12 +602,20 @@ export async function sbCreateEvent(input: {
       enable_outfit_booking: true,
       plan_tier: input.planTier,
       payment_status: "paid",
+      paystack_reference: input.paystackReference || null,
       is_published: input.isPublished,
     })
     .select("*")
     .single();
 
-  if (error || !created) return null;
+  if (error || !created) {
+    // Handle race condition on unique paystack_reference
+    if (input.paystackReference) {
+      const existing = await sbGetEventByPaystackReference(input.paystackReference);
+      if (existing) return existing;
+    }
+    throw new Error(error?.message || "Failed to save event to database.");
+  }
 
   if (input.defaultSchedule.length > 0) {
     await sb.from("event_schedule_items").insert(
@@ -1084,6 +1140,179 @@ export async function sbCreateOutfitOrder(
     paystackReference: input.paystackReference,
     createdAt: new Date().toISOString(),
   };
+}
+
+function mapPaymentTx(r: Row): PaymentTransactionRecord {
+  return {
+    id: String(r.id),
+    reference: String(r.reference),
+    kind: (r.kind as PaymentTransactionKind) || "event_checkout",
+    status: (r.status as PaymentTransactionStatus) || "pending",
+    expectedAmountNgn: Number(r.expected_amount_ngn) || 0,
+    paidAmountNgn: r.paid_amount_ngn != null ? Number(r.paid_amount_ngn) : undefined,
+    currency: String(r.currency || "NGN"),
+    hostUserId: r.host_user_id ? String(r.host_user_id) : undefined,
+    customerEmail: String(r.customer_email || ""),
+    eventSlug: r.event_slug ? String(r.event_slug) : undefined,
+    payload:
+      r.payload && typeof r.payload === "object"
+        ? (r.payload as Record<string, unknown>)
+        : {},
+    paystackStatus: r.paystack_status ? String(r.paystack_status) : undefined,
+    paystackTransactionId: r.paystack_transaction_id
+      ? String(r.paystack_transaction_id)
+      : undefined,
+    verificationAttempts: Number(r.verification_attempts) || 0,
+    lastError: r.last_error ? String(r.last_error) : undefined,
+    fulfilledEntityId: r.fulfilled_entity_id ? String(r.fulfilled_entity_id) : undefined,
+    fulfilledSlug: r.fulfilled_slug ? String(r.fulfilled_slug) : undefined,
+    verifiedAt: r.verified_at ? String(r.verified_at) : undefined,
+    fulfilledAt: r.fulfilled_at ? String(r.fulfilled_at) : undefined,
+    createdAt: String(r.created_at),
+    updatedAt: String(r.updated_at),
+  };
+}
+
+export async function sbCreatePaymentTransaction(input: {
+  reference: string;
+  kind: PaymentTransactionKind;
+  expectedAmountNgn: number;
+  hostUserId?: string;
+  customerEmail: string;
+  eventSlug?: string;
+  payload: Record<string, unknown>;
+}): Promise<PaymentTransactionRecord | null> {
+  const sb = await getDbClient();
+  if (!sb) return null;
+
+  const { data, error } = await sb
+    .from("payment_transactions")
+    .insert({
+      reference: input.reference,
+      kind: input.kind,
+      status: "pending",
+      expected_amount_ngn: Math.round(input.expectedAmountNgn),
+      currency: "NGN",
+      host_user_id: input.hostUserId || null,
+      customer_email: input.customerEmail,
+      event_slug: input.eventSlug || null,
+      payload: input.payload || {},
+    })
+    .select("*")
+    .maybeSingle();
+
+  if (error) {
+    // Anon insert may succeed without returning row under SELECT RLS — return constructed object
+    if (error.code === "42501") return null;
+    const insertedOnly = await sb.from("payment_transactions").insert({
+      reference: input.reference,
+      kind: input.kind,
+      status: "pending",
+      expected_amount_ngn: Math.round(input.expectedAmountNgn),
+      currency: "NGN",
+      host_user_id: input.hostUserId || null,
+      customer_email: input.customerEmail,
+      event_slug: input.eventSlug || null,
+      payload: input.payload || {},
+    });
+    if (insertedOnly.error) return null;
+    const now = new Date().toISOString();
+    return {
+      id: crypto.randomUUID(),
+      reference: input.reference,
+      kind: input.kind,
+      status: "pending",
+      expectedAmountNgn: Math.round(input.expectedAmountNgn),
+      currency: "NGN",
+      hostUserId: input.hostUserId,
+      customerEmail: input.customerEmail,
+      eventSlug: input.eventSlug,
+      payload: input.payload || {},
+      verificationAttempts: 0,
+      createdAt: now,
+      updatedAt: now,
+    };
+  }
+
+  return data ? mapPaymentTx(data as Row) : null;
+}
+
+export async function sbGetPaymentTransactionByReference(
+  reference: string
+): Promise<PaymentTransactionRecord | null> {
+  const sb = await getDbClient();
+  if (!sb) return null;
+  const { data, error } = await sb
+    .from("payment_transactions")
+    .select("*")
+    .eq("reference", reference)
+    .maybeSingle();
+  if (error || !data) return null;
+  return mapPaymentTx(data as Row);
+}
+
+export async function sbListPendingPaymentTransactionsForHost(
+  hostUserId: string
+): Promise<PaymentTransactionRecord[]> {
+  const sb = await getDbClient();
+  if (!sb) return [];
+  const cutoff = new Date(Date.now() - 72 * 60 * 60 * 1000).toISOString();
+  const { data, error } = await sb
+    .from("payment_transactions")
+    .select("*")
+    .eq("host_user_id", hostUserId)
+    .eq("kind", "event_checkout")
+    .in("status", ["pending", "verifying"])
+    .gte("created_at", cutoff)
+    .order("created_at", { ascending: false })
+    .limit(10);
+  if (error || !data) return [];
+  return data.map((r) => mapPaymentTx(r as Row));
+}
+
+export async function sbUpdatePaymentTransaction(
+  reference: string,
+  patch: Partial<{
+    status: PaymentTransactionStatus;
+    paidAmountNgn: number;
+    paystackStatus: string;
+    paystackTransactionId: string;
+    verificationAttempts: number;
+    lastError: string | null;
+    fulfilledEntityId: string;
+    fulfilledSlug: string;
+    verifiedAt: string;
+    fulfilledAt: string;
+  }>
+): Promise<PaymentTransactionRecord | null> {
+  const sb = await getDbClient();
+  if (!sb) return null;
+  const payload: Record<string, unknown> = { updated_at: new Date().toISOString() };
+  if (patch.status !== undefined) payload.status = patch.status;
+  if (patch.paidAmountNgn !== undefined) payload.paid_amount_ngn = patch.paidAmountNgn;
+  if (patch.paystackStatus !== undefined) payload.paystack_status = patch.paystackStatus;
+  if (patch.paystackTransactionId !== undefined) {
+    payload.paystack_transaction_id = patch.paystackTransactionId;
+  }
+  if (patch.verificationAttempts !== undefined) {
+    payload.verification_attempts = patch.verificationAttempts;
+  }
+  if (patch.lastError !== undefined) payload.last_error = patch.lastError;
+  if (patch.fulfilledEntityId !== undefined) {
+    payload.fulfilled_entity_id = patch.fulfilledEntityId;
+  }
+  if (patch.fulfilledSlug !== undefined) payload.fulfilled_slug = patch.fulfilledSlug;
+  if (patch.verifiedAt !== undefined) payload.verified_at = patch.verifiedAt;
+  if (patch.fulfilledAt !== undefined) payload.fulfilled_at = patch.fulfilledAt;
+
+  const { data, error } = await sb
+    .from("payment_transactions")
+    .update(payload)
+    .eq("reference", reference)
+    .select("*")
+    .maybeSingle();
+  if (error || !data) return null;
+  return mapPaymentTx(data as Row);
 }
 
 export async function sbMarkReferencePaid(reference: string): Promise<boolean | null> {
