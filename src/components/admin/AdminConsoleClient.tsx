@@ -12,13 +12,16 @@ import {
   Eye,
   EyeOff,
   Lock,
+  Music,
   Plus,
   Save,
+  Search,
   Settings,
   Shield,
   ShieldCheck,
   Tag,
   Trash2,
+  Upload,
   UserCheck,
   Users,
 } from "lucide-react";
@@ -35,12 +38,25 @@ import {
   type HostSignupStatus,
   type PlanTier,
   type PlatformSettings,
+  type StoryMusicTrack,
 } from "@/lib/types";
 import { formatDiscountLabel, formatDiscountScope } from "@/lib/discounts";
 import { deriveEventPalette } from "@/lib/theme-engine";
+import { createClient as createBrowserSupabase, isSupabaseConfigured } from "@/lib/supabase/client";
 import { LogoutButton } from "@/components/LogoutButton";
 
-type AdminTab = "hosts" | "events" | "discounts" | "admins" | "settings";
+type AdminTab = "hosts" | "events" | "discounts" | "music" | "admins" | "settings";
+
+const MUSIC_CATEGORIES = [
+  "Wedding",
+  "Owambe",
+  "Birthday",
+  "Afrobeats",
+  "Gospel",
+  "Romantic",
+  "Instrumental",
+  "Celebration",
+];
 
 export function AdminConsoleClient({
   initialEvents,
@@ -48,6 +64,7 @@ export function AdminConsoleClient({
   initialSettings,
   initialDiscountCodes = [],
   initialAdmins = [],
+  initialStoryMusic = [],
   initialTab = "hosts",
 }: {
   initialEvents: FullEventBundle[];
@@ -55,6 +72,7 @@ export function AdminConsoleClient({
   initialSettings: PlatformSettings;
   initialDiscountCodes?: DiscountCodeRecord[];
   initialAdmins?: AdminAccountRecord[];
+  initialStoryMusic?: StoryMusicTrack[];
   initialTab?: AdminTab;
 }) {
   const [tab, setTab] = useState<AdminTab>(initialTab);
@@ -64,6 +82,18 @@ export function AdminConsoleClient({
   const [discountCodes, setDiscountCodes] =
     useState<DiscountCodeRecord[]>(initialDiscountCodes);
   const [admins, setAdmins] = useState<AdminAccountRecord[]>(initialAdmins);
+  const [storyMusic, setStoryMusic] = useState<StoryMusicTrack[]>(initialStoryMusic);
+
+  // Story Music upload form state
+  const [musicTitle, setMusicTitle] = useState("");
+  const [musicArtist, setMusicArtist] = useState("");
+  const [musicCategory, setMusicCategory] = useState("Wedding");
+  const [musicMoodTags, setMusicMoodTags] = useState("");
+  const [musicDuration, setMusicDuration] = useState("");
+  const [musicAudioUrl, setMusicAudioUrl] = useState("");
+  const [uploadingAudio, setUploadingAudio] = useState(false);
+  const [musicSearch, setMusicSearch] = useState("");
+  const [musicFormError, setMusicFormError] = useState<string | null>(null);
 
   // Add new admin form state
   const [adminFullName, setAdminFullName] = useState("");
@@ -119,6 +149,153 @@ export function AdminConsoleClient({
       if (Array.isArray(data.admins)) {
         setAdmins(data.admins);
       }
+      if (Array.isArray(data.storyMusic)) {
+        setStoryMusic(data.storyMusic);
+      }
+    }
+  }
+
+  async function handleAdminAudioFileUpload(file: File) {
+    setMusicFormError(null);
+    if (file.size > 20 * 1024 * 1024) {
+      setMusicFormError("Audio file must be under 20MB.");
+      return;
+    }
+    setUploadingAudio(true);
+    try {
+      // Auto-fill title from filename if blank
+      if (!musicTitle.trim()) {
+        setMusicTitle(
+          file.name
+            .replace(/\.[^.]+$/, "")
+            .replace(/[-_]+/g, " ")
+            .trim()
+        );
+      }
+
+      // Direct browser upload to Supabase Storage avoids Vercel's 4.5MB API body cap for full MP3s
+      if (isSupabaseConfigured()) {
+        const sb = createBrowserSupabase();
+        if (sb) {
+          const ext = file.name.includes(".")
+            ? `.${file.name.split(".").pop()?.toLowerCase()}`
+            : ".mp3";
+          const safePath = `music/track-${Date.now()}-${Math.random()
+            .toString(36)
+            .slice(2, 8)}${ext}`;
+          const { error: upErr } = await sb.storage
+            .from("event-uploads")
+            .upload(safePath, file, {
+              contentType: file.type || "audio/mpeg",
+              upsert: true,
+            });
+          if (!upErr) {
+            const { data } = sb.storage.from("event-uploads").getPublicUrl(safePath);
+            setMusicAudioUrl(data.publicUrl);
+            notify("Audio file uploaded to storage.");
+            return;
+          }
+        }
+      }
+
+      // Fallback via /api/uploads (local dev mode or smaller files)
+      const fd = new FormData();
+      fd.append("file", file);
+      const res = await fetch("/api/uploads", { method: "POST", body: fd });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Audio upload failed.");
+      setMusicAudioUrl(data.url);
+      notify("Audio file uploaded.");
+    } catch (err) {
+      setMusicFormError(
+        err instanceof Error ? err.message : "Could not upload audio file."
+      );
+    } finally {
+      setUploadingAudio(false);
+    }
+  }
+
+  async function handleCreateMusicTrack(e: React.FormEvent) {
+    e.preventDefault();
+    setMusicFormError(null);
+    if (!musicTitle.trim()) {
+      setMusicFormError("Enter a song title.");
+      return;
+    }
+    if (!musicAudioUrl.trim()) {
+      setMusicFormError("Upload an MP3/audio file or paste a direct audio URL first.");
+      return;
+    }
+
+    setBusy(true);
+    try {
+      const res = await fetch("/api/admin/music", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: musicTitle.trim(),
+          artist: musicArtist.trim(),
+          category: musicCategory,
+          moodTags: musicMoodTags
+            .split(",")
+            .map((t) => t.trim())
+            .filter(Boolean),
+          durationLabel: musicDuration.trim() || null,
+          audioUrl: musicAudioUrl.trim(),
+          isActive: true,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setMusicFormError(data.error || "Could not save song.");
+        return;
+      }
+      setMusicTitle("");
+      setMusicArtist("");
+      setMusicMoodTags("");
+      setMusicDuration("");
+      setMusicAudioUrl("");
+      await refreshAll();
+      notify(`Added "${data.track.title}" to the Story Music Library.`);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleToggleMusicActive(track: StoryMusicTrack) {
+    setBusy(true);
+    try {
+      const res = await fetch("/api/admin/music", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: track.id, isActive: !track.isActive }),
+      });
+      if (res.ok) {
+        await refreshAll();
+        notify(
+          track.isActive
+            ? `Hidden "${track.title}" from hosts.`
+            : `Published "${track.title}" to hosts.`
+        );
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleDeleteMusicTrack(track: StoryMusicTrack) {
+    setBusy(true);
+    try {
+      const res = await fetch(
+        `/api/admin/music?id=${encodeURIComponent(track.id)}`,
+        { method: "DELETE" }
+      );
+      if (res.ok) {
+        await refreshAll();
+        notify(`Deleted "${track.title}" from library.`);
+      }
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -538,6 +715,7 @@ export function AdminConsoleClient({
               { id: "hosts", label: "Host Signups", icon: Users, count: hosts.length },
               { id: "events", label: "Hosted Events", icon: Calendar, count: events.length },
               { id: "discounts", label: "Discount Codes", icon: Tag, count: discountCodes.length },
+              { id: "music", label: "Story Music", icon: Music, count: storyMusic.length },
               { id: "admins", label: "Manage Admins", icon: ShieldCheck, count: admins.length },
               { id: "settings", label: "General Settings", icon: Settings },
             ].map((item) => {
@@ -1226,7 +1404,262 @@ export function AdminConsoleClient({
           </div>
         )}
 
-        {/* ================= TAB 4: MANAGE ADMINS ================= */}
+        {/* ================= TAB 4: STORY MUSIC LIBRARY ================= */}
+        {tab === "music" && (
+          <div className="mt-6 grid gap-6 lg:grid-cols-12">
+            {/* Upload / Add Song Form */}
+            <form
+              onSubmit={handleCreateMusicTrack}
+              className="space-y-4 rounded-3xl border border-black/10 bg-white p-6 lg:col-span-5"
+            >
+              <div>
+                <h2 className="font-display text-2xl font-semibold">
+                  Upload Popular Song
+                </h2>
+                <p className="mt-1 text-xs text-neutral-500">
+                  Upload curated wedding, birthday, gospel, or Afrobeats tracks so hosts
+                  can search, preview, and attach them in one click from their dashboard.
+                </p>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold">
+                  Audio File (.mp3, .m4a, .wav, .ogg — up to 20MB) *
+                </label>
+                <div className="mt-1.5 flex items-center gap-2">
+                  <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-dashed border-black/25 bg-[#FAF9F7] px-4 py-2.5 text-xs font-bold text-[#171412] transition hover:bg-neutral-100">
+                    <Upload className="h-4 w-4" />
+                    {uploadingAudio ? "Uploading audio..." : "Choose Audio File"}
+                    <input
+                      type="file"
+                      accept="audio/*,.mp3,.m4a,.wav,.ogg"
+                      className="hidden"
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        if (f) handleAdminAudioFileUpload(f);
+                      }}
+                    />
+                  </label>
+                  {musicAudioUrl && (
+                    <span className="truncate text-[11px] font-semibold text-emerald-700">
+                      Audio ready ✓
+                    </span>
+                  )}
+                </div>
+                <input
+                  value={musicAudioUrl}
+                  onChange={(e) => setMusicAudioUrl(e.target.value)}
+                  placeholder="Or paste direct .mp3 URL"
+                  className="mt-2 w-full rounded-xl border border-black/15 px-3.5 py-2 font-mono text-xs outline-none focus:border-[#171412]"
+                />
+                {musicAudioUrl && (
+                  <audio controls src={musicAudioUrl} className="mt-2 h-9 w-full" />
+                )}
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold">Song Title *</label>
+                  <input
+                    required
+                    value={musicTitle}
+                    onChange={(e) => setMusicTitle(e.target.value)}
+                    placeholder="Perfect (Acoustic)"
+                    className="mt-1.5 w-full rounded-xl border border-black/15 px-3.5 py-2.5 text-sm outline-none focus:border-[#171412]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold">Artist</label>
+                  <input
+                    value={musicArtist}
+                    onChange={(e) => setMusicArtist(e.target.value)}
+                    placeholder="Artist name"
+                    className="mt-1.5 w-full rounded-xl border border-black/15 px-3.5 py-2.5 text-sm outline-none focus:border-[#171412]"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold">Category</label>
+                  <select
+                    value={musicCategory}
+                    onChange={(e) => setMusicCategory(e.target.value)}
+                    className="mt-1.5 w-full rounded-xl border border-black/15 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-[#171412]"
+                  >
+                    {MUSIC_CATEGORIES.map((cat) => (
+                      <option key={cat} value={cat}>
+                        {cat}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold">
+                    Duration (optional)
+                  </label>
+                  <input
+                    value={musicDuration}
+                    onChange={(e) => setMusicDuration(e.target.value)}
+                    placeholder="3:45"
+                    className="mt-1.5 w-full rounded-xl border border-black/15 px-3.5 py-2.5 text-sm outline-none focus:border-[#171412]"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold">
+                  Search Tags / Mood (comma separated)
+                </label>
+                <input
+                  value={musicMoodTags}
+                  onChange={(e) => setMusicMoodTags(e.target.value)}
+                  placeholder="first dance, entrance, love, owambe"
+                  className="mt-1.5 w-full rounded-xl border border-black/15 px-3.5 py-2.5 text-sm outline-none focus:border-[#171412]"
+                />
+              </div>
+
+              {musicFormError && (
+                <p className="rounded-xl bg-red-50 px-3 py-2 text-xs font-semibold text-red-700">
+                  {musicFormError}
+                </p>
+              )}
+
+              <button
+                type="submit"
+                disabled={busy || uploadingAudio}
+                className="flex w-full items-center justify-center gap-2 rounded-full bg-[#171412] px-5 py-3 text-xs font-bold text-white transition hover:bg-neutral-800 disabled:opacity-60"
+              >
+                <Music className="h-4 w-4" />
+                {busy ? "Saving Song..." : "Add Song to Library"}
+              </button>
+            </form>
+
+            {/* Uploaded Songs Library */}
+            <div className="rounded-3xl border border-black/10 bg-white p-6 lg:col-span-7">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="font-display text-2xl font-semibold">
+                    Story Music Library ({storyMusic.length})
+                  </h2>
+                  <p className="mt-0.5 text-xs text-neutral-500">
+                    Active songs appear immediately in every host&apos;s searchable Music
+                    Library.
+                  </p>
+                </div>
+                <div className="relative">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-neutral-400" />
+                  <input
+                    value={musicSearch}
+                    onChange={(e) => setMusicSearch(e.target.value)}
+                    placeholder="Filter songs..."
+                    className="rounded-full border border-black/15 py-1.5 pl-8 pr-3.5 text-xs outline-none focus:border-[#171412]"
+                  />
+                </div>
+              </div>
+
+              {storyMusic.length === 0 ? (
+                <div className="mt-6 rounded-2xl border border-dashed border-black/15 p-8 text-center text-sm text-neutral-500">
+                  No songs in the library yet. Upload popular wedding, birthday, or gospel
+                  tracks on the left so hosts can search and attach them easily.
+                </div>
+              ) : (
+                <div className="mt-5 space-y-3">
+                  {storyMusic
+                    .filter((t) => {
+                      const q = musicSearch.trim().toLowerCase();
+                      if (!q) return true;
+                      return (
+                        t.title.toLowerCase().includes(q) ||
+                        t.artist.toLowerCase().includes(q) ||
+                        t.category.toLowerCase().includes(q) ||
+                        t.moodTags.some((tag) => tag.toLowerCase().includes(q))
+                      );
+                    })
+                    .map((track) => (
+                      <div
+                        key={track.id}
+                        className="rounded-2xl border border-black/10 bg-[#FAF9F7] p-4"
+                      >
+                        <div className="flex flex-wrap items-start justify-between gap-3">
+                          <div>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="text-sm font-bold text-[#171412]">
+                                {track.title}
+                              </span>
+                              {track.artist && (
+                                <span className="text-xs text-neutral-600">
+                                  by {track.artist}
+                                </span>
+                              )}
+                              <span className="rounded-full bg-black/5 px-2.5 py-0.5 text-[10px] font-bold text-neutral-700">
+                                {track.category}
+                              </span>
+                              {track.durationLabel && (
+                                <span className="font-mono text-[10px] text-neutral-500">
+                                  {track.durationLabel}
+                                </span>
+                              )}
+                              <span
+                                className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
+                                  track.isActive
+                                    ? "bg-emerald-100 text-emerald-800"
+                                    : "bg-neutral-200 text-neutral-700"
+                                }`}
+                              >
+                                {track.isActive ? "Active" : "Hidden"}
+                              </span>
+                            </div>
+                            {track.moodTags.length > 0 && (
+                              <div className="mt-1.5 flex flex-wrap gap-1">
+                                {track.moodTags.map((tag) => (
+                                  <span
+                                    key={tag}
+                                    className="rounded-full bg-white px-2 py-0.5 text-[10px] text-neutral-500"
+                                  >
+                                    #{tag}
+                                  </span>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => handleToggleMusicActive(track)}
+                              className="rounded-full border border-black/15 bg-white px-3 py-1.5 text-xs font-bold hover:bg-neutral-100"
+                            >
+                              {track.isActive ? "Hide" : "Publish"}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => handleDeleteMusicTrack(track)}
+                              className="rounded-full border border-red-200 bg-red-50 p-2 text-red-700 hover:bg-red-100"
+                              aria-label={`Delete ${track.title}`}
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        </div>
+
+                        <audio
+                          controls
+                          preload="none"
+                          src={track.audioUrl}
+                          className="mt-3 h-9 w-full"
+                        />
+                      </div>
+                    ))}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* ================= TAB 5: MANAGE ADMINS ================= */}
         {tab === "admins" && (
           <div className="mt-6 grid gap-6 lg:grid-cols-12">
             {/* Add New Admin Form */}

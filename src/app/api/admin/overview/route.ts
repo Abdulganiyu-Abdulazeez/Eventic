@@ -6,6 +6,7 @@ import {
   listDiscountCodes,
   listEvents,
   listHostAccounts,
+  listStoryMusic,
 } from "@/lib/store";
 
 export async function GET() {
@@ -14,13 +15,22 @@ export async function GET() {
     return NextResponse.json({ error: auth.reason || "Unauthorized" }, { status: 403 });
   }
 
-  const [events, hosts, settings, discountCodes, admins] = await Promise.all([
-    listEvents(),
-    listHostAccounts(),
-    getPlatformSettings(),
-    listDiscountCodes(),
-    listAdminAccounts(),
-  ]);
+  const [events, hosts, settings, discountCodes, admins, storyMusic] =
+    await Promise.all([
+      listEvents(),
+      listHostAccounts(),
+      getPlatformSettings(),
+      listDiscountCodes(),
+      listAdminAccounts(),
+      listStoryMusic({ includeInactive: true }),
+    ]);
 
-  return NextResponse.json({ events, hosts, settings, discountCodes, admins });
+  return NextResponse.json({
+    events,
+    hosts,
+    settings,
+    discountCodes,
+    admins,
+    storyMusic,
+  });
 }
