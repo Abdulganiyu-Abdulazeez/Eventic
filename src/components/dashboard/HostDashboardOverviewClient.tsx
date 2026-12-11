@@ -11,6 +11,7 @@ import {
   CheckCircle2,
   Copy,
   ExternalLink,
+  Menu,
   Plus,
   RefreshCw,
   Shirt,
@@ -31,6 +32,7 @@ import {
   type SessionUser,
 } from "@/lib/types";
 import { deriveEventPalette } from "@/lib/theme-engine";
+import { buildAutoGoogleMapsDirectionsUrl } from "@/lib/maps";
 import { startDirectCheckout } from "@/lib/checkout-client";
 import { LogoutButton } from "@/components/LogoutButton";
 import { TwoColorPicker } from "@/components/TwoColorPicker";
@@ -79,6 +81,7 @@ export function HostDashboardOverviewClient({
     initialPendingTransactions
   );
   const [copiedSlug, setCopiedSlug] = useState<string | null>(null);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   // Automatically open Primary Setup modal inside Host Dashboard when the host has 0 events (and no active payment verification)
   const [setupOpen, setSetupOpen] = useState<boolean>(
@@ -114,6 +117,7 @@ export function HostDashboardOverviewClient({
   );
   const [eventType, setEventType] = useState<EventType>("wedding");
   const [title, setTitle] = useState("");
+  const [titleManual, setTitleManual] = useState(false);
   const [celebrantNames, setCelebrantNames] = useState(session.fullName || "");
   const [hashtag, setHashtag] = useState("");
   const [hostPhone, setHostPhone] = useState("");
@@ -121,6 +125,14 @@ export function HostDashboardOverviewClient({
   const [city, setCity] = useState("Lagos");
   const [venueName, setVenueName] = useState("");
   const [venueAddress, setVenueAddress] = useState("");
+  const [mapUrl, setMapUrl] = useState("");
+  const [mapUrlManual, setMapUrlManual] = useState(false);
+
+  // Auto-generate Google Maps direction link live as host inputs location details
+  useEffect(() => {
+    if (mapUrlManual) return;
+    setMapUrl(buildAutoGoogleMapsDirectionsUrl(venueName, venueAddress, city));
+  }, [venueName, venueAddress, city, mapUrlManual]);
   const [primaryColor, setPrimaryColor] = useState(
     settings.defaultPrimaryColor || "#AF390A"
   );
@@ -479,6 +491,7 @@ export function HostDashboardOverviewClient({
       city: city.trim(),
       venueName: venueName.trim(),
       venueAddress: venueAddress.trim() || venueName.trim(),
+      mapUrl: mapUrl.trim() || undefined,
       primaryColor,
       secondaryColor,
       planTier,
@@ -495,6 +508,7 @@ export function HostDashboardOverviewClient({
       city,
       venueName,
       venueAddress,
+      mapUrl,
       primaryColor,
       secondaryColor,
       planTier,
@@ -504,9 +518,9 @@ export function HostDashboardOverviewClient({
 
   return (
     <div className="min-h-screen bg-[#F6F1E7] text-[#22130C]">
-      <header className="border-b border-black/10 bg-white/90 backdrop-blur-md">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-4">
-          <div className="flex items-center gap-4">
+      <header className="sticky top-0 z-30 border-b border-black/10 bg-white/95 backdrop-blur-md">
+        <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3.5">
+          <div className="flex items-center gap-3">
             <Link href="/" className="flex items-center gap-2.5">
               <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#22130C] font-display text-sm font-bold text-white">
                 E
@@ -515,12 +529,13 @@ export function HostDashboardOverviewClient({
                 {settings.platformName || "Eventic"}
               </span>
             </Link>
-            <span className="hidden rounded-full bg-[#F6F1E7] px-3 py-1 text-xs font-semibold text-[#6B4A38] sm:inline-block">
+            <span className="hidden rounded-full bg-[#F6F1E7] px-3 py-1 text-xs font-semibold text-[#6B4A38] md:inline-block">
               {session.fullName}
             </span>
           </div>
 
-          <div className="flex items-center gap-2.5">
+          {/* Desktop actions */}
+          <div className="hidden items-center gap-2.5 md:flex">
             <button
               type="button"
               onClick={() => setSetupOpen(true)}
@@ -531,7 +546,44 @@ export function HostDashboardOverviewClient({
             </button>
             <LogoutButton />
           </div>
+
+          {/* Mobile hamburger button */}
+          <button
+            type="button"
+            onClick={() => setMobileMenuOpen((v) => !v)}
+            aria-label={mobileMenuOpen ? "Close menu" : "Open menu"}
+            aria-expanded={mobileMenuOpen}
+            className="inline-flex items-center justify-center rounded-xl border border-black/15 bg-white p-2 text-[#22130C] transition hover:bg-black/5 md:hidden"
+          >
+            {mobileMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+          </button>
         </div>
+
+        {/* Mobile hamburger drawer */}
+        {mobileMenuOpen && (
+          <div className="border-t border-black/10 bg-white px-4 py-4 md:hidden">
+            <div className="mb-3 rounded-2xl bg-[#F6F1E7] px-3.5 py-2.5">
+              <p className="text-xs font-bold text-[#22130C]">{session.fullName}</p>
+              <p className="text-[11px] text-[#6B4A38]">{session.email}</p>
+            </div>
+            <div className="flex flex-col gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  setSetupOpen(true);
+                }}
+                className="inline-flex w-full items-center justify-center gap-1.5 rounded-full bg-[#AF390A] px-4 py-2.5 text-xs font-bold text-white transition hover:bg-[#7A2707]"
+              >
+                <Plus className="h-4 w-4" />
+                Create New Event
+              </button>
+              <div className="flex justify-center pt-1">
+                <LogoutButton />
+              </div>
+            </div>
+          </div>
+        )}
       </header>
 
       <main className="mx-auto max-w-6xl px-4 py-10">
@@ -893,7 +945,10 @@ export function HostDashboardOverviewClient({
                       type="text"
                       required
                       value={title}
-                      onChange={(e) => setTitle(e.target.value)}
+                      onChange={(e) => {
+                        setTitleManual(Boolean(e.target.value.trim()));
+                        setTitle(e.target.value);
+                      }}
                       placeholder="Chidi & Sade 2027"
                       className="mt-1 w-full rounded-xl border px-3.5 py-2.5 text-sm outline-none"
                       style={{ borderColor: palette.border }}
@@ -907,7 +962,13 @@ export function HostDashboardOverviewClient({
                       type="text"
                       required
                       value={celebrantNames}
-                      onChange={(e) => setCelebrantNames(e.target.value)}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setCelebrantNames(val);
+                        if (!titleManual) {
+                          setTitle(val);
+                        }
+                      }}
                       placeholder="Chidi & Sade"
                       className="mt-1 w-full rounded-xl border px-3.5 py-2.5 text-sm outline-none"
                       style={{ borderColor: palette.border }}
@@ -999,6 +1060,52 @@ export function HostDashboardOverviewClient({
                       style={{ borderColor: palette.border }}
                     />
                   </div>
+                </div>
+
+                <div>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label className="block text-xs font-semibold">
+                      Google Maps Directions Link (Auto-generated)
+                    </label>
+                    {mapUrlManual && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMapUrlManual(false);
+                          setMapUrl(
+                            buildAutoGoogleMapsDirectionsUrl(venueName, venueAddress, city)
+                          );
+                        }}
+                        className="text-[11px] font-bold underline"
+                        style={{ color: palette.accent }}
+                      >
+                        Reset to Auto Link
+                      </button>
+                    )}
+                  </div>
+                  <input
+                    type="url"
+                    value={mapUrl}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      if (!val.trim()) {
+                        setMapUrlManual(false);
+                        setMapUrl(
+                          buildAutoGoogleMapsDirectionsUrl(venueName, venueAddress, city)
+                        );
+                      } else {
+                        setMapUrlManual(true);
+                        setMapUrl(val);
+                      }
+                    }}
+                    placeholder="Auto-fills as you type Venue Name, Address & City..."
+                    className="mt-1 w-full rounded-xl border px-3.5 py-2 font-mono text-xs outline-none"
+                    style={{ borderColor: palette.border }}
+                  />
+                  <p className="mt-1 text-[11px]" style={{ color: palette.muted }}>
+                    Generated live from your event location. Paste a custom pin link anytime
+                    or disable Directions later from your dashboard.
+                  </p>
                 </div>
 
                 <div>

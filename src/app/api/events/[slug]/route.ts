@@ -40,9 +40,8 @@ export async function PATCH(
     const updated = await updateEvent(slug, body);
     return NextResponse.json({ bundle: updated });
   } catch (error) {
-    return NextResponse.json(
-      { error: error instanceof Error ? error.message : "Failed to update event." },
-      { status: 500 }
-    );
+    const msg = error instanceof Error ? error.message : "Failed to update event.";
+    const status = msg.toLowerCase().includes("already used") ? 409 : 500;
+    return NextResponse.json({ error: msg }, { status });
   }
 }

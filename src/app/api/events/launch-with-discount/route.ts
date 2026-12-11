@@ -127,6 +127,7 @@ export async function POST(request: Request) {
       city: String(body.city),
       venueName: String(body.venueName),
       venueAddress: String(body.venueAddress || body.venueName),
+      mapUrl: body.mapUrl ? String(body.mapUrl) : undefined,
       primaryColor: body.primaryColor ? String(body.primaryColor) : undefined,
       secondaryColor: body.secondaryColor ? String(body.secondaryColor) : undefined,
       planTier: plan.id,

@@ -189,6 +189,7 @@ export async function verifyAndFulfillPayment(
           city: String(payload.city || "Lagos"),
           venueName: String(payload.venueName || "Main Event Venue"),
           venueAddress: String(payload.venueAddress || payload.venueName || "Lagos"),
+          mapUrl: payload.mapUrl ? String(payload.mapUrl) : undefined,
           primaryColor: payload.primaryColor ? String(payload.primaryColor) : undefined,
           secondaryColor: payload.secondaryColor ? String(payload.secondaryColor) : undefined,
           planTier: (payload.planTier as PlanTier) || "royal",

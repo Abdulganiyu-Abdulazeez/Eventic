@@ -16,6 +16,13 @@ export async function POST(
       );
     }
 
+    if (!String(body.message || "").trim()) {
+      return NextResponse.json(
+        { error: "Please include a short description or message for the celebrant." },
+        { status: 400 }
+      );
+    }
+
     const cashGift = await createCashGift(slug, {
       guestName: body.guestName,
       guestEmail: body.guestEmail || "guest@eventic.app",

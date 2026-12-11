@@ -224,6 +224,81 @@ export async function createDynamicSubaccount(input: {
   };
 }
 
+export async function fetchSubaccountDetails(subaccountCode: string): Promise<{
+  verified: boolean;
+  active: boolean;
+  subaccountCode: string;
+  businessName?: string;
+  settlementBank?: string;
+  accountNumber?: string;
+  percentageCharge?: number;
+  mode: "live" | "simulator";
+  error?: string;
+}> {
+  const secretKey = process.env.PAYSTACK_SECRET_KEY;
+  if (!secretKey) {
+    return {
+      verified: Boolean(subaccountCode),
+      active: Boolean(subaccountCode),
+      subaccountCode,
+      percentageCharge: 0,
+      mode: "simulator",
+    };
+  }
+
+  try {
+    const res = await fetchPaystackWithRetry(
+      `https://api.paystack.co/subaccount/${encodeURIComponent(subaccountCode)}`,
+      {
+        headers: { Authorization: `Bearer ${secretKey}` },
+      },
+      { retries: 2, timeoutMs: 10000 }
+    );
+    const data = (await res.json()) as {
+      status?: boolean;
+      message?: string;
+      data?: {
+        subaccount_code: string;
+        business_name: string;
+        settlement_bank: string;
+        account_number: string;
+        percentage_charge: number;
+        active?: boolean;
+        is_verified?: boolean;
+      };
+    };
+
+    if (!res.ok || !data.status || !data.data) {
+      return {
+        verified: false,
+        active: false,
+        subaccountCode,
+        mode: "live",
+        error: data.message || "Subaccount not found on Paystack.",
+      };
+    }
+
+    return {
+      verified: true,
+      active: data.data.active !== false,
+      subaccountCode: data.data.subaccount_code,
+      businessName: data.data.business_name,
+      settlementBank: data.data.settlement_bank,
+      accountNumber: data.data.account_number,
+      percentageCharge: Number(data.data.percentage_charge ?? 0),
+      mode: "live",
+    };
+  } catch (err) {
+    return {
+      verified: false,
+      active: false,
+      subaccountCode,
+      mode: "live",
+      error: err instanceof Error ? err.message : "Could not reach Paystack right now.",
+    };
+  }
+}
+
 export interface PaystackInitRequest {
   email: string;
   amountNgn: number;

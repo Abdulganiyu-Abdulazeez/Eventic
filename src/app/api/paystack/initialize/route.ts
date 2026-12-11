@@ -124,10 +124,23 @@ export async function POST(request: Request) {
       );
     }
 
+    // Enforce compulsory sender description when a guest sends a cash gift
+    const senderDescription = String(
+      payload.message || payload.note || payload.deliveryNote || ""
+    ).trim();
+    if (kind === "cash_gift" && !senderDescription) {
+      return NextResponse.json(
+        { error: "Please enter a short description or message for the celebrant before paying." },
+        { status: 400 }
+      );
+    }
+
     // Route guest cash gifts & Aso Ebi directly to the celebrant's bank subaccount (0% cut)
     let subaccountCode: string | undefined;
+    let eventTitleForMeta: string | undefined;
     if (eventSlug && kind !== "event_checkout") {
       const bundle = await getEventBySlug(eventSlug);
+      eventTitleForMeta = bundle?.event.title;
       const code = bundle?.event.bankDetails?.subaccountCode;
       if (code && !bundle?.event.isDemo && !code.startsWith("ACCT_demo")) {
         subaccountCode = code;
@@ -168,6 +181,41 @@ export async function POST(request: Request) {
       },
     });
 
+    // Build Paystack custom_fields so sender name & description appear in Paystack Dashboard & receipts
+    const customFields: Array<{
+      display_name: string;
+      variable_name: string;
+      value: string;
+    }> = [];
+    if (eventTitleForMeta) {
+      customFields.push({
+        display_name: "Event",
+        variable_name: "event_title",
+        value: eventTitleForMeta,
+      });
+    }
+    if (typeof payload.guestName === "string" && payload.guestName.trim()) {
+      customFields.push({
+        display_name: "Sender Name",
+        variable_name: "sender_name",
+        value: payload.guestName.trim(),
+      });
+    }
+    if (senderDescription) {
+      customFields.push({
+        display_name: "Transfer Description",
+        variable_name: "sender_description",
+        value: senderDescription.slice(0, 240),
+      });
+    }
+    if (typeof payload.guestPhone === "string" && payload.guestPhone.trim()) {
+      customFields.push({
+        display_name: "Sender Phone",
+        variable_name: "sender_phone",
+        value: payload.guestPhone.trim(),
+      });
+    }
+
     // 2. Initialize Paystack transaction
     const init = await initializePaystackTransaction({
       email,
@@ -179,7 +227,11 @@ export async function POST(request: Request) {
         ...(body.metadata || {}),
         kind,
         eventSlug,
+        description: senderDescription || undefined,
+        senderName:
+          typeof payload.guestName === "string" ? payload.guestName.trim() : undefined,
         autoPayoutSubaccount: subaccountCode,
+        ...(customFields.length > 0 ? { custom_fields: customFields } : {}),
       },
     });
 

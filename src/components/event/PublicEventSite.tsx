@@ -547,6 +547,10 @@ export function PublicEventSite({
     e.preventDefault();
     const amount = Number(cashAmount);
     if (!cashName.trim() || !cashPhone.trim() || !amount || amount < 100) return;
+    if (!cashMessage.trim()) {
+      showToast("Please add a short description or message for the celebrant.");
+      return;
+    }
 
     if (cashMode === "instant_pay") {
       const cashBody = {
@@ -747,6 +751,69 @@ export function PublicEventSite({
   const totalSeatsBooked = bundle.rsvps.reduce((s, r) => s + r.guestsCount, 0);
   const remainingSlots = Math.max(0, bundle.event.guestCapacity - totalSeatsBooked);
 
+  // Per-section visibility flags controlled by the host from the Host Dashboard
+  const showDirections = bundle.event.enableDirections !== false;
+  const showSchedule = bundle.event.enableSchedule !== false;
+  const showDressCode = bundle.event.enableDressCode !== false;
+  const showOutfits =
+    bundle.event.enableOutfitBooking && bundle.outfits.length > 0;
+  const showAttireSection = showDressCode || showOutfits;
+  const showGifts = bundle.event.enableGifts !== false;
+  const showCash = Boolean(bundle.event.enableCashGifts);
+  const showGiftsSection = showGifts || showCash;
+  const showRsvp = bundle.event.enableRsvp !== false;
+  const showWishes = bundle.event.enableWishes !== false;
+  const showContacts = bundle.event.enableContacts !== false;
+
+  const navLinks: Array<[string, string]> = [
+    ["#when", showDirections ? "When & Directions" : "When & Where"],
+    ...(showSchedule ? ([["#programme", "Order of Events"]] as Array<[string, string]>) : []),
+    ...(showAttireSection
+      ? ([
+          [
+            "#attire",
+            showDressCode && showOutfits
+              ? "Attire & Aso Ebi"
+              : showOutfits
+              ? "Aso Ebi"
+              : "Dress Code",
+          ],
+        ] as Array<[string, string]>)
+      : []),
+    ...(showGiftsSection
+      ? ([
+          [
+            "#gifts",
+            showGifts && showCash
+              ? "Gifts & Cash"
+              : showCash
+              ? "Cash Gifts"
+              : "Wishlist",
+          ],
+        ] as Array<[string, string]>)
+      : []),
+    ...(showContacts && groupedContacts.length > 0
+      ? ([["#contacts", "Contacts"]] as Array<[string, string]>)
+      : []),
+  ];
+
+  const drawerLinks: Array<[string, string, string]> = [
+    ...navLinks.map(([href, label], i) => [
+      String(i + 1).padStart(2, "0"),
+      href,
+      label,
+    ] as [string, string, string]),
+    ...(showRsvp
+      ? ([
+          [
+            String(navLinks.length + 1).padStart(2, "0"),
+            "#rsvp",
+            "Book a Slot",
+          ],
+        ] as Array<[string, string, string]>)
+      : []),
+  ];
+
   return (
     <div
       className="min-h-screen transition-colors"
@@ -846,13 +913,7 @@ export function PublicEventSite({
             className="hidden items-center gap-1 rounded-full border bg-white/90 px-2 py-1.5 text-xs font-semibold shadow-xs backdrop-blur-md lg:flex"
             style={{ borderColor: palette.border }}
           >
-            {[
-              ["#when", "When & Where"],
-              ["#programme", "Order of Events"],
-              ["#attire", "Attire & Aso Ebi"],
-              ["#gifts", "Gifts & Cash"],
-              ["#contacts", "Contacts"],
-            ].map(([href, label]) => (
+            {navLinks.map(([href, label]) => (
               <a
                 key={href}
                 href={href}
@@ -864,23 +925,31 @@ export function PublicEventSite({
           </nav>
 
           <div className="flex items-center gap-2">
-            <a
-              href="#rsvp"
-              className="hidden rounded-full px-4 py-2 text-xs font-bold shadow-xs transition hover:opacity-90 sm:inline-flex"
-              style={{
-                backgroundColor: palette.accent,
-                color: palette.accentOnText,
-              }}
-            >
-              Book a Slot
-            </a>
-            <a
-              href="#gifts"
-              className="hidden rounded-full border bg-white/90 px-4 py-2 text-xs font-bold transition hover:bg-white md:inline-flex"
-              style={{ borderColor: palette.accent, color: palette.accent }}
-            >
-              Gifts &amp; Cash
-            </a>
+            {showRsvp && (
+              <a
+                href="#rsvp"
+                className="hidden rounded-full px-4 py-2 text-xs font-bold shadow-xs transition hover:opacity-90 sm:inline-flex"
+                style={{
+                  backgroundColor: palette.accent,
+                  color: palette.accentOnText,
+                }}
+              >
+                Book a Slot
+              </a>
+            )}
+            {showGiftsSection && (
+              <a
+                href="#gifts"
+                className="hidden rounded-full border bg-white/90 px-4 py-2 text-xs font-bold transition hover:bg-white md:inline-flex"
+                style={{ borderColor: palette.accent, color: palette.accent }}
+              >
+                {showGifts && showCash
+                  ? "Gifts & Cash"
+                  : showCash
+                  ? "Send Cash"
+                  : "Wishlist"}
+              </a>
+            )}
             <button
               type="button"
               onClick={() => setDrawerOpen(true)}
@@ -916,14 +985,7 @@ export function PublicEventSite({
                 </button>
               </div>
               <div className="mt-8 flex flex-col gap-3">
-                {[
-                  ["01", "#when", "When & Where"],
-                  ["02", "#programme", "Order of Events"],
-                  ["03", "#attire", "Attire & Aso Ebi"],
-                  ["04", "#gifts", "Gifts & Cash"],
-                  ["05", "#rsvp", "Book a Slot"],
-                  ["06", "#contacts", "Contacts"],
-                ].map(([num, href, label]) => (
+                {drawerLinks.map(([num, href, label]) => (
                   <a
                     key={href}
                     href={href}
@@ -1106,7 +1168,7 @@ export function PublicEventSite({
               When &amp; Where
             </p>
             <h2 className="mt-2 font-display text-3xl font-semibold sm:text-4xl">
-              Venue, Time &amp; Directions
+              {showDirections ? "Venue, Time & Directions" : "Venue & Time"}
             </h2>
           </div>
 
@@ -1142,37 +1204,40 @@ export function PublicEventSite({
             </div>
           </div>
 
-          <div className="mt-6 flex flex-col justify-between gap-4 rounded-3xl border border-white/15 bg-black/25 p-6 backdrop-blur-md md:flex-row md:items-center">
-            <div className="max-w-2xl">
-              <p
-                className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider"
-                style={{ color: palette.secondary }}
-              >
-                <Navigation className="h-4 w-4" />
-                Getting There
-              </p>
-              <p className="mt-2 text-sm leading-relaxed text-white/85">
-                {bundle.event.publicTransportDirections}
-              </p>
-            </div>
+          {showDirections && (
+            <div className="mt-6 flex flex-col justify-between gap-4 rounded-3xl border border-white/15 bg-black/25 p-6 backdrop-blur-md md:flex-row md:items-center">
+              <div className="max-w-2xl">
+                <p
+                  className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider"
+                  style={{ color: palette.secondary }}
+                >
+                  <Navigation className="h-4 w-4" />
+                  Getting There
+                </p>
+                <p className="mt-2 text-sm leading-relaxed text-white/85">
+                  {bundle.event.publicTransportDirections}
+                </p>
+              </div>
 
-            {bundle.event.mapUrl && (
-              <a
-                href={bundle.event.mapUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex shrink-0 items-center justify-center gap-2 rounded-full bg-white px-6 py-3 text-xs font-bold transition hover:opacity-90"
-                style={{ color: palette.ink }}
-              >
-                Open in Google Maps
-                <ExternalLink className="h-3.5 w-3.5" />
-              </a>
-            )}
-          </div>
+              {bundle.event.mapUrl && (
+                <a
+                  href={bundle.event.mapUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex shrink-0 items-center justify-center gap-2 rounded-full bg-white px-6 py-3 text-xs font-bold transition hover:opacity-90"
+                  style={{ color: palette.ink }}
+                >
+                  Open in Google Maps
+                  <ExternalLink className="h-3.5 w-3.5" />
+                </a>
+              )}
+            </div>
+          )}
         </div>
       </section>
 
       {/* ================= ORDER OF EVENTS ================= */}
+      {showSchedule && (
       <section id="programme" className="px-4 py-14">
         <div className="mx-auto max-w-4xl">
           <div className="text-center">
@@ -1235,13 +1300,16 @@ export function PublicEventSite({
           </div>
         </div>
       </section>
+      )}
 
       {/* ================= DRESS CODE & ASO EBI ================= */}
+      {showAttireSection && (
       <section id="attire" className="px-4 py-14">
         <div
           className="mx-auto max-w-6xl rounded-[2.5rem] border bg-white p-6 shadow-xs sm:p-12"
           style={{ borderColor: palette.border }}
         >
+          {showDressCode && (
           <div className="flex flex-wrap items-end justify-between gap-6">
             <div className="max-w-2xl">
               <p
@@ -1285,9 +1353,10 @@ export function PublicEventSite({
               ))}
             </div>
           </div>
+          )}
 
-          {bundle.event.enableOutfitBooking && bundle.outfits.length > 0 && (
-            <div className="mt-10">
+          {showOutfits && (
+            <div className={showDressCode ? "mt-10" : ""}>
               <div className="flex items-center gap-2">
                 <Shirt className="h-5 w-5" style={{ color: palette.accent }} />
                 <h3 className="font-display text-2xl font-semibold">
@@ -1372,8 +1441,10 @@ export function PublicEventSite({
           )}
         </div>
       </section>
+      )}
 
       {/* ================= GIFT REGISTRY + OFF-LIST + CASH ================= */}
+      {showGiftsSection && (
       <section id="gifts" className="px-4 py-14">
         <div className="mx-auto max-w-6xl">
           <div className="flex flex-wrap items-end justify-between gap-4">
@@ -1382,18 +1453,23 @@ export function PublicEventSite({
                 className="text-xs font-bold uppercase tracking-[0.24em]"
                 style={{ color: palette.accent }}
               >
-                Gifts &amp; Cash
+                {showGifts && showCash ? "Gifts & Cash" : showCash ? "Cash Gifts" : "Wishlist"}
               </p>
               <h2 className="mt-2 font-display text-3xl font-semibold sm:text-4xl">
-                Gift Registry for {bundle.event.celebrantNames}
+                {showGifts
+                  ? `Gift Registry for ${bundle.event.celebrantNames}`
+                  : `Send a Cash Gift to ${bundle.event.celebrantNames}`}
               </h2>
               <p className="mt-2 max-w-2xl text-sm" style={{ color: palette.muted }}>
-                Pledge an item from the list, add a custom gift with its name and photo, or send
-                cash directly.
+                {showGifts && showCash
+                  ? "Pledge an item from the list, add a custom gift with its name and photo, or send cash directly."
+                  : showCash
+                  ? "Send an instant cash gift directly to the celebrant or record a pledge for later."
+                  : "Pledge an item from the list or add a custom gift with its name and photo."}
               </p>
             </div>
 
-            {bundle.event.enableCustomGifts && (
+            {showGifts && bundle.event.enableCustomGifts && (
               <button
                 type="button"
                 onClick={() => setCustomModalOpen(true)}
@@ -1408,7 +1484,8 @@ export function PublicEventSite({
 
           <div className="mt-8 grid gap-8 lg:grid-cols-12">
             {/* Wishlist Grid */}
-            <div className="space-y-5 lg:col-span-8">
+            {showGifts && (
+            <div className={showCash ? "space-y-5 lg:col-span-8" : "space-y-5 lg:col-span-12"}>
               <div
                 className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border bg-white px-4 py-3"
                 style={{ borderColor: palette.border }}
@@ -1520,10 +1597,11 @@ export function PublicEventSite({
                 })}
               </div>
             </div>
+            )}
 
             {/* Side Cash Gift Panel */}
-            {bundle.event.enableCashGifts && (
-              <div className="lg:col-span-4">
+            {showCash && (
+              <div className={showGifts ? "lg:col-span-4" : "mx-auto w-full max-w-xl lg:col-span-12"}>
                 <div
                   className="sticky top-24 rounded-[2rem] border bg-white p-6 shadow-sm"
                   style={{ borderColor: palette.border }}
@@ -1687,14 +1765,23 @@ export function PublicEventSite({
                         </div>
                       )}
 
-                      <textarea
-                        rows={2}
-                        value={cashMessage}
-                        onChange={(e) => setCashMessage(e.target.value)}
-                        placeholder="Short note (optional)"
-                        className="w-full rounded-xl border px-3.5 py-2 text-xs outline-none"
-                        style={{ borderColor: palette.border }}
-                      />
+                      <div>
+                        <label
+                          className="mb-1 block text-[11px] font-bold uppercase tracking-wider"
+                          style={{ color: palette.muted }}
+                        >
+                          Transfer Description / Message *
+                        </label>
+                        <textarea
+                          required
+                          rows={2}
+                          value={cashMessage}
+                          onChange={(e) => setCashMessage(e.target.value)}
+                          placeholder="e.g. From Uncle Segun & Family — Wishing you joy! *"
+                          className="w-full rounded-xl border px-3.5 py-2 text-xs outline-none"
+                          style={{ borderColor: palette.border }}
+                        />
+                      </div>
 
                       <label className="flex items-center gap-2 text-xs" style={{ color: palette.muted }}>
                         <input
@@ -1735,8 +1822,10 @@ export function PublicEventSite({
           </div>
         </div>
       </section>
+      )}
 
       {/* ================= RSVP / BOOK A SLOT ================= */}
+      {showRsvp && (
       <section id="rsvp" className="px-4 py-14">
         <div
           className="mx-auto max-w-4xl rounded-[2.5rem] border bg-white p-6 shadow-xs sm:p-12"
@@ -1926,9 +2015,10 @@ export function PublicEventSite({
           )}
         </div>
       </section>
+      )}
 
       {/* ================= GUEST WISHES ================= */}
-      {publicWishes.length > 0 && (
+      {showWishes && publicWishes.length > 0 && (
         <section id="wishes" className="px-4 py-12">
           <div className="mx-auto max-w-5xl">
             <div className="text-center">
@@ -1967,7 +2057,7 @@ export function PublicEventSite({
       )}
 
       {/* ================= CONTACTS ================= */}
-      {groupedContacts.length > 0 && (
+      {showContacts && groupedContacts.length > 0 && (
         <section id="contacts" className="px-4 py-14">
           <div className="mx-auto max-w-5xl">
             <div className="text-center">

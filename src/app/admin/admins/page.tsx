@@ -6,6 +6,7 @@ import {
   listDiscountCodes,
   listEvents,
   listHostAccounts,
+  listStoryMusic,
 } from "@/lib/store";
 import { AdminConsoleClient } from "@/components/admin/AdminConsoleClient";
 
@@ -24,13 +25,15 @@ export default async function ManageAdminsPage() {
     redirect("/dashboard");
   }
 
-  const [events, hosts, settings, discountCodes, admins] = await Promise.all([
-    listEvents(),
-    listHostAccounts(),
-    getPlatformSettings(),
-    listDiscountCodes(),
-    listAdminAccounts(),
-  ]);
+  const [events, hosts, settings, discountCodes, admins, storyMusic] =
+    await Promise.all([
+      listEvents(),
+      listHostAccounts(),
+      getPlatformSettings(),
+      listDiscountCodes(),
+      listAdminAccounts(),
+      listStoryMusic({ includeInactive: true }),
+    ]);
 
   return (
     <AdminConsoleClient
@@ -39,6 +42,7 @@ export default async function ManageAdminsPage() {
       initialSettings={settings}
       initialDiscountCodes={discountCodes}
       initialAdmins={admins}
+      initialStoryMusic={storyMusic}
       initialTab="admins"
     />
   );

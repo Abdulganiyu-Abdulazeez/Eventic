@@ -6,6 +6,7 @@ import type {
   HostAccount,
   PaymentTransactionRecord,
   PlatformSettings,
+  StoryMusicTrack,
   UserAccount,
 } from "./types";
 
@@ -17,6 +18,7 @@ export interface SeedDatabaseShape {
   paymentTransactions?: PaymentTransactionRecord[];
   discountCodes?: DiscountCodeRecord[];
   adminAccounts?: AdminAccountRecord[];
+  storyMusic?: StoryMusicTrack[];
 }
 
 export function createSeedDatabase(): SeedDatabaseShape {
