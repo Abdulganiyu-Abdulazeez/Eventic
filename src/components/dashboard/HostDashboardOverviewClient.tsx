@@ -33,6 +33,7 @@ import {
 } from "@/lib/types";
 import { deriveEventPalette } from "@/lib/theme-engine";
 import { buildAutoGoogleMapsDirectionsUrl } from "@/lib/maps";
+import { TIER_LABELS } from "@/lib/plan-tiers";
 import { startDirectCheckout } from "@/lib/checkout-client";
 import { LogoutButton } from "@/components/LogoutButton";
 import { TwoColorPicker } from "@/components/TwoColorPicker";
@@ -754,6 +755,14 @@ export function HostDashboardOverviewClient({
                         >
                           {bundle.event.eventType}
                         </span>
+                        <span className="rounded-full border border-stone-200 bg-stone-50 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-stone-700">
+                          {TIER_LABELS[bundle.event.planTier]}
+                        </span>
+                        {bundle.event.hostId !== session.userId && (
+                          <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-indigo-700">
+                            Co-Host
+                          </span>
+                        )}
                         <span className="flex -space-x-1">
                           <span
                             className="h-4 w-4 rounded-full border border-white"
@@ -856,6 +865,14 @@ export function HostDashboardOverviewClient({
                         Guest Site
                         <ExternalLink className="h-3.5 w-3.5" />
                       </Link>
+                      {bundle.event.planTier !== "grand" && (
+                        <Link
+                          href={`/dashboard/${bundle.event.slug}?openUpgrade=1`}
+                          className="inline-flex items-center justify-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs font-bold text-amber-950 transition hover:bg-amber-100"
+                        >
+                          Upgrade
+                        </Link>
+                      )}
                     </div>
                   </div>
                 </div>

@@ -69,7 +69,7 @@ export async function requireAdminApi(): Promise<AuthCheckResult> {
   return { allowed: true, session };
 }
 
-export function canManageEvent(
+export function isEventOwner(
   session: SessionUser | null,
   event: EventRecord
 ): boolean {
@@ -77,4 +77,21 @@ export function canManageEvent(
   if (session.role === "admin") return true;
   if (event.isDemo) return false;
   return event.hostId === session.userId;
+}
+
+export function canManageEvent(
+  session: SessionUser | null,
+  event: EventRecord
+): boolean {
+  if (!session) return false;
+  if (session.role === "admin") return true;
+  if (event.isDemo) return false;
+  if (event.hostId === session.userId) return true;
+
+  // Multi-coordinator access is unlocked on Grand tier only
+  if (event.planTier === "grand" && Array.isArray(event.coordinatorEmails)) {
+    const email = session.email.trim().toLowerCase();
+    return event.coordinatorEmails.some((e) => e.trim().toLowerCase() === email);
+  }
+  return false;
 }

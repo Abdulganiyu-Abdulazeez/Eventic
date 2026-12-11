@@ -10,6 +10,7 @@ import {
   markReferencePaid,
   redeemDiscountCodeUsage,
   updatePaymentTransaction,
+  upgradeEventPlan,
 } from "@/lib/store";
 import type {
   EventType,
@@ -216,6 +217,19 @@ export async function verifyAndFulfillPayment(
 
         fulfilledEntityId = bundle.event.id;
         fulfilledSlug = bundle.event.slug;
+      }
+    } else if (kind === "plan_upgrade" && targetSlug) {
+      const targetTier = String(payload.targetTier || "") as PlanTier;
+      if (targetTier === "royal" || targetTier === "grand") {
+        const upgraded = await upgradeEventPlan(targetSlug, targetTier);
+        const appliedCode =
+          tx?.discountCode ||
+          (typeof payload.discountCode === "string" ? payload.discountCode : undefined);
+        if (appliedCode) {
+          await redeemDiscountCodeUsage(appliedCode).catch(() => {});
+        }
+        fulfilledEntityId = upgraded?.event.id;
+        fulfilledSlug = upgraded?.event.slug || targetSlug;
       }
     } else if (kind === "cash_gift" && targetSlug) {
       const marked = await markReferencePaid(cleanRef);

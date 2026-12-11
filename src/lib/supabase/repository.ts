@@ -18,6 +18,7 @@ import type {
   DiscountCodeRecord,
   DiscountPlanTarget,
   DiscountType,
+  EventCoordinator,
   EventRecord,
   FullEventBundle,
   GiftItem,
@@ -216,6 +217,18 @@ function mapOutfitOrder(r: Row, outfitMap: Map<string, string>): OutfitOrder {
   };
 }
 
+function mapCoordinator(r: Row): EventCoordinator {
+  return {
+    id: String(r.id),
+    eventId: String(r.event_id),
+    email: String(r.email || "").trim().toLowerCase(),
+    fullName: String(r.full_name || ""),
+    role: String(r.role || "coordinator"),
+    addedByEmail: r.added_by_email ? String(r.added_by_email) : null,
+    createdAt: String(r.created_at),
+  };
+}
+
 function mapRsvp(r: Row): RsvpRecord {
   return {
     id: String(r.id),
@@ -291,7 +304,7 @@ async function hydrateBundle(eventRow: Row): Promise<FullEventBundle> {
   if (!sb) throw new Error("Supabase not configured.");
 
   const event = mapEvent(eventRow);
-  const [schRes, giftRes, pledgeRes, cashRes, outfitRes, orderRes, rsvpRes] =
+  const [schRes, giftRes, pledgeRes, cashRes, outfitRes, orderRes, rsvpRes, coordRes] =
     await Promise.all([
       sb
         .from("event_schedule_items")
@@ -328,12 +341,19 @@ async function hydrateBundle(eventRow: Row): Promise<FullEventBundle> {
         .select("*")
         .eq("event_id", event.id)
         .order("created_at", { ascending: false }),
+      sb
+        .from("event_coordinators")
+        .select("*")
+        .eq("event_id", event.id)
+        .order("created_at", { ascending: true }),
     ]);
 
   const gifts = (giftRes.data || []).map((r) => mapGift(r as Row));
   const giftMap = new Map(gifts.map((g) => [g.id, g.title]));
   const outfits = (outfitRes.data || []).map((r) => mapOutfit(r as Row));
   const outfitMap = new Map(outfits.map((o) => [o.id, o.name]));
+  const coordinators = (coordRes.data || []).map((r) => mapCoordinator(r as Row));
+  event.coordinatorEmails = coordinators.map((c) => c.email);
 
   return {
     event,
@@ -346,6 +366,7 @@ async function hydrateBundle(eventRow: Row): Promise<FullEventBundle> {
       mapOutfitOrder(r as Row, outfitMap)
     ),
     rsvps: (rsvpRes.data || []).map((r) => mapRsvp(r as Row)),
+    coordinators,
   };
 }
 
@@ -564,6 +585,7 @@ export async function sbCreateEvent(input: {
   rsvpDeadline?: string;
   guestCapacity: number;
   enableWelcomeCurtain: boolean;
+  enableOutfitBooking?: boolean;
   planTier: EventRecord["planTier"];
   paystackReference?: string;
   discountCode?: string;
@@ -618,7 +640,7 @@ export async function sbCreateEvent(input: {
       enable_welcome_curtain: input.enableWelcomeCurtain,
       enable_custom_gifts: true,
       enable_cash_gifts: true,
-      enable_outfit_booking: true,
+      enable_outfit_booking: input.enableOutfitBooking ?? input.planTier !== "celebration",
       plan_tier: input.planTier,
       payment_status: "paid",
       paystack_reference: input.paystackReference || null,
@@ -724,6 +746,7 @@ export async function sbUpdateEvent(
   if (patch.enableWishes !== undefined) payload.enable_wishes = patch.enableWishes;
   if (patch.enableContacts !== undefined) payload.enable_contacts = patch.enableContacts;
   if (patch.planTier !== undefined) payload.plan_tier = patch.planTier;
+  if (patch.guestCapacity !== undefined) payload.guest_capacity = patch.guestCapacity;
   if (patch.paymentStatus !== undefined) payload.payment_status = patch.paymentStatus;
   if (patch.isPublished !== undefined) payload.is_published = patch.isPublished;
 
@@ -1714,6 +1737,81 @@ export async function sbDeleteStoryMusic(id: string): Promise<boolean | null> {
   const sb = await getDbClient();
   if (!sb) return null;
   const { error } = await sb.from("story_music").delete().eq("id", id);
+  return !error;
+}
+
+export async function sbListEventCoordinators(
+  slug: string
+): Promise<EventCoordinator[] | null> {
+  const sb = await getDbClient();
+  if (!sb) return null;
+  const eventId = await resolveEventIdBySlug(slug);
+  if (!eventId) return null;
+  const { data, error } = await sb
+    .from("event_coordinators")
+    .select("*")
+    .eq("event_id", eventId)
+    .order("created_at", { ascending: true });
+  if (error || !data) return null;
+  return data.map((r) => mapCoordinator(r as Row));
+}
+
+export async function sbAddEventCoordinator(
+  slug: string,
+  input: {
+    email: string;
+    fullName?: string;
+    role?: string;
+    addedByEmail?: string | null;
+  }
+): Promise<EventCoordinator | null> {
+  const sb = await getDbClient();
+  if (!sb) return null;
+  const eventId = await resolveEventIdBySlug(slug);
+  if (!eventId) return null;
+  const cleanEmail = input.email.trim().toLowerCase();
+
+  const { data: existing } = await sb
+    .from("event_coordinators")
+    .select("*")
+    .eq("event_id", eventId)
+    .ilike("email", cleanEmail)
+    .limit(1)
+    .maybeSingle();
+  if (existing) {
+    return mapCoordinator(existing as Row);
+  }
+
+  const { data, error } = await sb
+    .from("event_coordinators")
+    .insert({
+      event_id: eventId,
+      email: cleanEmail,
+      full_name: input.fullName?.trim() || cleanEmail.split("@")[0],
+      role: input.role?.trim() || "coordinator",
+      added_by_email: input.addedByEmail || null,
+    })
+    .select("*")
+    .single();
+  if (error || !data) {
+    throw new Error(error?.message || "Could not add coordinator.");
+  }
+  return mapCoordinator(data as Row);
+}
+
+export async function sbRemoveEventCoordinator(
+  slug: string,
+  coordinatorId: string
+): Promise<boolean | null> {
+  const sb = await getDbClient();
+  if (!sb) return null;
+  const eventId = await resolveEventIdBySlug(slug);
+  if (!eventId) return null;
+  const { error } = await sb
+    .from("event_coordinators")
+    .delete()
+    .eq("id", coordinatorId)
+    .eq("event_id", eventId);
   return !error;
 }
 

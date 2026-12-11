@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { canManageEvent, requireHostApi } from "@/lib/auth";
+import { getTierEntitlements } from "@/lib/plan-tiers";
 import { addOutfitItem, deleteOutfitItem, getEventBySlug } from "@/lib/store";
 
 export async function POST(
@@ -19,6 +20,17 @@ export async function POST(
     }
     if (!canManageEvent(auth.session, bundle.event)) {
       return NextResponse.json({ error: "Forbidden." }, { status: 403 });
+    }
+
+    if (!getTierEntitlements(bundle.event.planTier).canUseAsoEbi) {
+      return NextResponse.json(
+        {
+          error:
+            "Aso Ebi & Outfit Booking is locked on Basic. Upgrade to Popular or Grand to unlock it.",
+          upgradeRequired: "royal",
+        },
+        { status: 403 }
+      );
     }
 
     const body = await request.json();
@@ -70,6 +82,17 @@ export async function DELETE(
     }
     if (!canManageEvent(auth.session, bundle.event)) {
       return NextResponse.json({ error: "Forbidden." }, { status: 403 });
+    }
+
+    if (!getTierEntitlements(bundle.event.planTier).canUseAsoEbi) {
+      return NextResponse.json(
+        {
+          error:
+            "Aso Ebi & Outfit Booking is locked on Basic. Upgrade to Popular or Grand to unlock it.",
+          upgradeRequired: "royal",
+        },
+        { status: 403 }
+      );
     }
 
     const { searchParams } = new URL(request.url);

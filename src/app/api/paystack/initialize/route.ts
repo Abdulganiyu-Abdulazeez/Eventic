@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getCurrentSession } from "@/lib/auth";
+import { canManageEvent, getCurrentSession } from "@/lib/auth";
 import {
   generatePaystackReference,
   initializePaystackTransaction,
@@ -11,6 +11,10 @@ import {
   getPlatformSettings,
 } from "@/lib/store";
 import { evaluateDiscountForPlan, normalizeDiscountCode } from "@/lib/discounts";
+import {
+  getUpgradeDifferenceNgn,
+  isValidUpgradeTarget,
+} from "@/lib/plan-tiers";
 import { getPricingPlans, type PaymentTransactionKind, type PlanTier } from "@/lib/types";
 
 function getPublicOrigin(request: Request): string {
@@ -33,6 +37,7 @@ function getPublicOrigin(request: Request): string {
 function inferKind(prefix?: string, explicitKind?: string): PaymentTransactionKind {
   if (
     explicitKind === "event_checkout" ||
+    explicitKind === "plan_upgrade" ||
     explicitKind === "cash_gift" ||
     explicitKind === "wishlist_cash" ||
     explicitKind === "aso_ebi"
@@ -40,6 +45,7 @@ function inferKind(prefix?: string, explicitKind?: string): PaymentTransactionKi
     return explicitKind;
   }
   if (prefix === "EVT_PLAN") return "event_checkout";
+  if (prefix === "EVT_UPG") return "plan_upgrade";
   if (prefix === "EVT_CASH") return "cash_gift";
   if (prefix === "EVT_GIFT") return "wishlist_cash";
   if (prefix === "EVT_ASO") return "aso_ebi";
@@ -117,6 +123,87 @@ export async function POST(request: Request) {
       }
     }
 
+    // For in-dashboard tier upgrades, enforce host access + price difference calculation
+    if (kind === "plan_upgrade") {
+      const session = await getCurrentSession();
+      if (!session) {
+        return NextResponse.json(
+          { error: "Sign in to your host account to upgrade your event plan." },
+          { status: 401 }
+        );
+      }
+      if (!eventSlug) {
+        return NextResponse.json(
+          { error: "Missing event slug for upgrade." },
+          { status: 400 }
+        );
+      }
+      const bundle = await getEventBySlug(eventSlug);
+      if (!bundle) {
+        return NextResponse.json({ error: "Event not found." }, { status: 404 });
+      }
+      if (!canManageEvent(session, bundle.event)) {
+        return NextResponse.json({ error: "Forbidden." }, { status: 403 });
+      }
+
+      const targetTier = String(
+        payload.targetTier || body.metadata?.targetTier || ""
+      ) as PlanTier;
+      if (
+        (targetTier !== "royal" && targetTier !== "grand") ||
+        !isValidUpgradeTarget(bundle.event.planTier, targetTier)
+      ) {
+        return NextResponse.json(
+          { error: "Choose a higher plan tier to upgrade to." },
+          { status: 400 }
+        );
+      }
+
+      hostUserId = session.userId;
+      email = session.email || email;
+
+      const settings = await getPlatformSettings();
+      const diffNgn = getUpgradeDifferenceNgn(
+        bundle.event.planTier,
+        targetTier,
+        settings
+      );
+      amountNgn = diffNgn;
+
+      const rawCode = String(
+        body.discountCode || payload.discountCode || body.metadata?.discountCode || ""
+      );
+      const cleanCode = normalizeDiscountCode(rawCode);
+      if (cleanCode) {
+        const discountRecord = await findDiscountCodeByCode(cleanCode);
+        const evaluation = evaluateDiscountForPlan(
+          discountRecord,
+          targetTier,
+          diffNgn
+        );
+        if (!evaluation.valid) {
+          return NextResponse.json(
+            { error: evaluation.reason || "Invalid discount code." },
+            { status: 400 }
+          );
+        }
+        appliedDiscountCode = evaluation.code;
+        discountAmountNgn = evaluation.discountAmountNgn;
+        amountNgn = evaluation.finalAmountNgn;
+
+        if (amountNgn === 0) {
+          return NextResponse.json(
+            {
+              error:
+                "This discount covers 100% of the upgrade fee. Complete the free upgrade directly.",
+              isFreeDiscount: true,
+            },
+            { status: 400 }
+          );
+        }
+      }
+    }
+
     if (!amountNgn || amountNgn < 100) {
       return NextResponse.json(
         { error: "Amount must be at least ₦100." },
@@ -138,7 +225,7 @@ export async function POST(request: Request) {
     // Route guest cash gifts & Aso Ebi directly to the celebrant's bank subaccount (0% cut)
     let subaccountCode: string | undefined;
     let eventTitleForMeta: string | undefined;
-    if (eventSlug && kind !== "event_checkout") {
+    if (eventSlug && kind !== "event_checkout" && kind !== "plan_upgrade") {
       const bundle = await getEventBySlug(eventSlug);
       eventTitleForMeta = bundle?.event.title;
       const code = bundle?.event.bankDetails?.subaccountCode;
@@ -154,6 +241,8 @@ export async function POST(request: Request) {
         ? body.returnTo
         : kind === "event_checkout"
         ? "/dashboard"
+        : kind === "plan_upgrade" && eventSlug
+        ? `/dashboard/${eventSlug}`
         : eventSlug
         ? `/${eventSlug}`
         : "/";
