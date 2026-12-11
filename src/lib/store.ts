@@ -10,6 +10,7 @@ import {
 } from "./session";
 import { isSupabaseDatabaseConfigured } from "./supabase/admin";
 import {
+  sbAddEventCoordinator,
   sbAddOrPromoteAdmin,
   sbAddOutfitItem,
   sbAddRsvp,
@@ -35,6 +36,7 @@ import {
   sbIncrementDiscountCodeUsage,
   sbListAdminAccounts,
   sbListDiscountCodes,
+  sbListEventCoordinators,
   sbListEvents,
   sbListHosts,
   sbListPendingPaymentTransactionsForHost,
@@ -42,6 +44,7 @@ import {
   sbLookupDiscountCode,
   sbMarkReferencePaid,
   sbRemoveAdmin,
+  sbRemoveEventCoordinator,
   sbSetAdminStatus,
   sbToggleRsvpCheckIn,
   sbUpdateDiscountCode,
@@ -59,6 +62,7 @@ import type {
   DiscountCodeRecord,
   DiscountPlanTarget,
   DiscountType,
+  EventCoordinator,
   EventRecord,
   FullEventBundle,
   GiftItem,
@@ -70,6 +74,7 @@ import type {
   PaymentTransactionKind,
   PaymentTransactionRecord,
   PaymentTransactionStatus,
+  PlanTier,
   PlatformSettings,
   RsvpRecord,
   ScheduleItem,
@@ -79,6 +84,7 @@ import type {
 } from "./types";
 import { normalizeDiscountCode } from "./discounts";
 import { buildAutoGoogleMapsDirectionsUrl } from "./maps";
+import { getGuestCapacityForTier, isValidUpgradeTarget } from "./plan-tiers";
 
 const LOCAL_DB_PATH = path.join(process.cwd(), ".eventic-local-db.json");
 
@@ -459,9 +465,19 @@ export async function listEventsForSession(
   if (session.role === "admin") {
     return all;
   }
-  return all.filter(
-    (b) => !b.event.isDemo && b.event.hostId === session.userId
-  );
+  const email = session.email.trim().toLowerCase();
+  return all.filter((b) => {
+    if (b.event.isDemo) return false;
+    if (b.event.hostId === session.userId) return true;
+    if (
+      b.event.planTier === "grand" &&
+      Array.isArray(b.event.coordinatorEmails) &&
+      b.event.coordinatorEmails.some((e) => e.trim().toLowerCase() === email)
+    ) {
+      return true;
+    }
+    return false;
+  });
 }
 
 // ============================================================
@@ -809,14 +825,15 @@ export async function createEvent(input: {
         : input.planTier === "royal"
         ? 1000
         : 5000),
-    enableWelcomeCurtain: input.eventType === "wedding",
+    enableWelcomeCurtain:
+      input.planTier !== "celebration" && input.eventType === "wedding",
     enableDirections: true,
     enableSchedule: true,
     enableDressCode: true,
     enableGifts: true,
     enableCustomGifts: true,
     enableCashGifts: true,
-    enableOutfitBooking: true,
+    enableOutfitBooking: input.planTier !== "celebration",
     enableRsvp: true,
     enableWishes: true,
     enableContacts: true,
@@ -1946,4 +1963,119 @@ export async function markReferencePaid(reference: string): Promise<boolean> {
     await writeLocalDb(db);
   }
   return updated;
+}
+
+// ============================================================
+// EVENT PLAN UPGRADES & MULTI-COORDINATOR ACCESS (GRAND TIER)
+// ============================================================
+export async function upgradeEventPlan(
+  slug: string,
+  targetTier: PlanTier
+): Promise<FullEventBundle | null> {
+  const existing = await getEventBySlug(slug);
+  if (!existing) return null;
+
+  if (!isValidUpgradeTarget(existing.event.planTier, targetTier)) {
+    return existing;
+  }
+
+  const nextCapacity = Math.max(
+    existing.event.guestCapacity || 0,
+    getGuestCapacityForTier(targetTier)
+  );
+
+  // Unlock Aso Ebi automatically when stepping up from Basic so hosts can use it immediately
+  const patch: Partial<EventRecord> = {
+    planTier: targetTier,
+    guestCapacity: nextCapacity,
+    ...(existing.event.planTier === "celebration"
+      ? { enableOutfitBooking: true }
+      : {}),
+  };
+
+  return updateEvent(existing.event.slug, patch);
+}
+
+export async function listEventCoordinators(
+  slug: string
+): Promise<EventCoordinator[]> {
+  if (isSupabaseDatabaseConfigured()) {
+    const remote = await sbListEventCoordinators(slug);
+    if (remote) return remote;
+  }
+  const db = await readLocalDb();
+  const bundle = db.events.find(
+    (b) => b.event.slug.toLowerCase() === slug.toLowerCase()
+  );
+  return bundle?.coordinators || [];
+}
+
+export async function addEventCoordinator(
+  slug: string,
+  input: {
+    email: string;
+    fullName?: string;
+    role?: string;
+    addedByEmail?: string | null;
+  }
+): Promise<EventCoordinator | null> {
+  const cleanEmail = input.email.trim().toLowerCase();
+  if (!cleanEmail || !cleanEmail.includes("@")) {
+    throw new Error("Enter a valid email address for the coordinator.");
+  }
+
+  if (isSupabaseDatabaseConfigured()) {
+    const remote = await sbAddEventCoordinator(slug, {
+      ...input,
+      email: cleanEmail,
+    });
+    if (remote) return remote;
+  }
+
+  const db = await readLocalDb();
+  const bundle = db.events.find(
+    (b) => b.event.slug.toLowerCase() === slug.toLowerCase()
+  );
+  if (!bundle) return null;
+
+  if (!bundle.coordinators) bundle.coordinators = [];
+  const existing = bundle.coordinators.find(
+    (c) => c.email.toLowerCase() === cleanEmail
+  );
+  if (existing) return existing;
+
+  const coord: EventCoordinator = {
+    id: makeId("coord"),
+    eventId: bundle.event.id,
+    email: cleanEmail,
+    fullName: input.fullName?.trim() || cleanEmail.split("@")[0],
+    role: input.role?.trim() || "coordinator",
+    addedByEmail: input.addedByEmail || null,
+    createdAt: new Date().toISOString(),
+  };
+  bundle.coordinators.push(coord);
+  bundle.event.coordinatorEmails = bundle.coordinators.map((c) => c.email);
+  await writeLocalDb(db);
+  return coord;
+}
+
+export async function removeEventCoordinator(
+  slug: string,
+  coordinatorId: string
+): Promise<boolean> {
+  if (isSupabaseDatabaseConfigured()) {
+    const ok = await sbRemoveEventCoordinator(slug, coordinatorId);
+    if (ok !== null) return ok;
+  }
+  const db = await readLocalDb();
+  const bundle = db.events.find(
+    (b) => b.event.slug.toLowerCase() === slug.toLowerCase()
+  );
+  if (!bundle || !bundle.coordinators) return false;
+  const next = bundle.coordinators.filter((c) => c.id !== coordinatorId);
+  if (next.length === bundle.coordinators.length) return false;
+  bundle.coordinators = next;
+  bundle.event.coordinatorEmails = next.map((c) => c.email);
+  await writeLocalDb(db);
+  return true;
 }

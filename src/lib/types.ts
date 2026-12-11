@@ -217,13 +217,25 @@ export interface EventRecord {
   paystackReference?: string;
   discountCode?: string;
   discountAmountNgn?: number;
+  coordinatorEmails?: string[];
   isPublished: boolean;
   isDemo?: boolean;
   createdAt: string;
 }
 
+export interface EventCoordinator {
+  id: string;
+  eventId: string;
+  email: string;
+  fullName: string;
+  role: string;
+  addedByEmail?: string | null;
+  createdAt: string;
+}
+
 export type PaymentTransactionKind =
   | "event_checkout"
+  | "plan_upgrade"
   | "cash_gift"
   | "wishlist_cash"
   | "aso_ebi";
@@ -333,6 +345,7 @@ export interface FullEventBundle {
   outfits: OutfitItem[];
   outfitOrders: OutfitOrder[];
   rsvps: RsvpRecord[];
+  coordinators?: EventCoordinator[];
 }
 
 export interface HostAccount {
@@ -383,11 +396,11 @@ export function getPricingPlans(settings?: PlatformSettings): PricingPlan[] {
       priceNgn: settings?.celebrationPriceNgn ?? 20000,
       summary: "For birthdays, dinners, naming ceremonies, and intimate parties.",
       features: [
-        "Personal event link (/your-hashtag)",
-        "Seat reservation with door check-in codes (up to 250 guests)",
+        "Personal event link (/your-hashtag) & up to 250 guest seats",
         "Gift wishlist plus guest off-list photo uploads",
-        "Instant cash gifts and date pledges straight to your bank",
-        "Order of events, dress code, and Google Maps directions",
+        "Instant cash gifts & date pledges straight to your bank",
+        "Order of events, dress code & auto Google Maps directions",
+        "2 starter Story Music tracks included (1 host user)",
       ],
     },
     {
@@ -397,24 +410,24 @@ export function getPricingPlans(settings?: PlatformSettings): PricingPlan[] {
       summary: "Made for weddings, engagements, and big family celebrations.",
       badge: "Most Chosen",
       features: [
-        "Everything in Basic + up to 1,000 guest seats & CSV export",
+        "Everything in Basic + up to 1,000 guest seats",
         "Built-in Aso Ebi & outfit booking store with size tracking",
-        "Two-colour event theme + event-matched cursor effect",
-        "Welcome screen, background music & family WhatsApp cards",
-        "Automatic bank payouts on cash gifts & outfit orders",
+        "Welcome Curtain splash screen & two-colour event theme",
+        "Full Story Music library + upload your own song",
+        "1 host user (upgrade to Grand anytime for CSV & team access)",
       ],
     },
     {
       id: "grand",
       name: "Grand",
       priceNgn: settings?.grandPriceNgn ?? 50000,
-      summary: "For multi-day weddings, unlimited guests, and concierge setup.",
+      summary: "Everything unlocked — motion graphics, sleek cursor effects, team access & unlimited guests.",
       features: [
-        "Unlimited guest seats, wishlist items & Aso Ebi packs",
+        "Everything in Popular + up to 5,000 / unlimited guest seats",
+        "Motion graphics & sleek event-matched cursor effects",
+        "RSVP guest list CSV export for gate check-in",
         "Multi-coordinator dashboard access for family & planners",
-        "Custom domain support & priority setup help",
-        "Direct automatic settlement to your bank account",
-        "Full archive of guest RSVPs, wishes & gift logs",
+        "Zero locks — every Eventic feature unlocked from day one",
       ],
     },
   ];
