@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { createOutfitOrder } from "@/lib/store";
+import { getTierEntitlements } from "@/lib/plan-tiers";
+import { createOutfitOrder, getEventBySlug } from "@/lib/store";
 
 export async function POST(
   request: Request,
@@ -7,6 +8,20 @@ export async function POST(
 ) {
   try {
     const { slug } = await context.params;
+    const bundle = await getEventBySlug(slug);
+    if (!bundle) {
+      return NextResponse.json({ error: "Event not found." }, { status: 404 });
+    }
+    if (
+      !getTierEntitlements(bundle.event.planTier).canUseAsoEbi ||
+      !bundle.event.enableOutfitBooking
+    ) {
+      return NextResponse.json(
+        { error: "Outfit booking is not enabled for this event." },
+        { status: 403 }
+      );
+    }
+
     const body = await request.json();
 
     if (

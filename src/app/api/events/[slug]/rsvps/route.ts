@@ -18,11 +18,33 @@ export async function POST(
       );
     }
 
+    const bundle = await getEventBySlug(slug);
+    if (!bundle) {
+      return NextResponse.json({ error: "Event not found." }, { status: 404 });
+    }
+    if (!bundle.event.enableRsvp) {
+      return NextResponse.json(
+        { error: "RSVP reservations are currently paused for this event." },
+        { status: 403 }
+      );
+    }
+
+    const requestedSeats = Math.max(1, Number(body.guestsCount) || 1);
+    const currentSeats = bundle.rsvps.reduce((sum, r) => sum + (r.guestsCount || 1), 0);
+    if (bundle.event.guestCapacity > 0 && currentSeats + requestedSeats > bundle.event.guestCapacity) {
+      return NextResponse.json(
+        {
+          error: `This event has reached its ${bundle.event.guestCapacity.toLocaleString()} guest seat capacity.`,
+        },
+        { status: 409 }
+      );
+    }
+
     const rsvp = await addRsvp(slug, {
       guestName: body.guestName,
       guestEmail: body.guestEmail,
       guestPhone: body.guestPhone,
-      guestsCount: Number(body.guestsCount) || 1,
+      guestsCount: requestedSeats,
       partySide: body.partySide || "General Guest",
       dietaryOrNote: body.dietaryOrNote,
     });

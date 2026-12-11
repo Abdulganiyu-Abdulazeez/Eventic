@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { canManageEvent, requireHostApi } from "@/lib/auth";
-import { getEventBySlug, updateEvent } from "@/lib/store";
+import { getTierEntitlements } from "@/lib/plan-tiers";
+import { getEventBySlug, listStoryMusic, updateEvent } from "@/lib/store";
 
 export async function GET(
   _request: Request,
@@ -36,7 +37,65 @@ export async function PATCH(
       return NextResponse.json({ error: "Forbidden." }, { status: 403 });
     }
 
-    const body = await request.json();
+    const rawBody = (await request.json()) as Record<string, unknown>;
+    const body = { ...rawBody };
+
+    // Security: non-admin hosts cannot directly mutate planTier, guestCapacity, or ownership via PATCH
+    if (auth.session.role !== "admin") {
+      delete body.planTier;
+      delete body.guestCapacity;
+      delete body.paymentStatus;
+      delete body.hostId;
+      delete body.isDemo;
+
+      const entitlements = getTierEntitlements(existing.event.planTier);
+
+      if (!entitlements.canUseWelcomeCurtain && body.enableWelcomeCurtain === true) {
+        return NextResponse.json(
+          {
+            error:
+              "Welcome Curtain is locked on Basic. Upgrade to Popular or Grand to unlock it.",
+            upgradeRequired: "royal",
+          },
+          { status: 403 }
+        );
+      }
+
+      if (!entitlements.canUseAsoEbi && body.enableOutfitBooking === true) {
+        return NextResponse.json(
+          {
+            error:
+              "Aso Ebi & Outfit Booking is locked on Basic. Upgrade to Popular or Grand to unlock it.",
+            upgradeRequired: "royal",
+          },
+          { status: 403 }
+        );
+      }
+
+      if (
+        !entitlements.canUploadCustomMusic &&
+        typeof body.audioUrl === "string" &&
+        body.audioUrl.trim() !== ""
+      ) {
+        const nextUrl = body.audioUrl.trim();
+        const library = await listStoryMusic({ includeInactive: false });
+        const allowedLimit = entitlements.maxLibrarySongs ?? 2;
+        const allowedUrls = new Set(
+          library.slice(0, allowedLimit).map((t) => t.audioUrl.trim())
+        );
+        if (!allowedUrls.has(nextUrl)) {
+          return NextResponse.json(
+            {
+              error:
+                "Basic includes 2 starter Story Music tracks only — custom uploads and the full library require Popular or Grand.",
+              upgradeRequired: "royal",
+            },
+            { status: 403 }
+          );
+        }
+      }
+    }
+
     const updated = await updateEvent(slug, body);
     return NextResponse.json({ bundle: updated });
   } catch (error) {
