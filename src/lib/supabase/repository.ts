@@ -32,6 +32,7 @@ import type {
   PlatformSettings,
   RsvpRecord,
   ScheduleItem,
+  StoryMusicTrack,
 } from "@/lib/types";
 
 type Row = Record<string, unknown>;
@@ -79,9 +80,16 @@ function mapEvent(r: Row): EventRecord {
     rsvpDeadline: r.rsvp_deadline ? String(r.rsvp_deadline) : undefined,
     guestCapacity: Number(r.guest_capacity) || 300,
     enableWelcomeCurtain: Boolean(r.enable_welcome_curtain),
+    enableDirections: r.enable_directions !== false,
+    enableSchedule: r.enable_schedule !== false,
+    enableDressCode: r.enable_dress_code !== false,
+    enableGifts: r.enable_gifts !== false,
     enableCustomGifts: Boolean(r.enable_custom_gifts),
     enableCashGifts: Boolean(r.enable_cash_gifts),
     enableOutfitBooking: Boolean(r.enable_outfit_booking),
+    enableRsvp: r.enable_rsvp !== false,
+    enableWishes: r.enable_wishes !== false,
+    enableContacts: r.enable_contacts !== false,
     planTier: (r.plan_tier as EventRecord["planTier"]) || "royal",
     paymentStatus: (r.payment_status as EventRecord["paymentStatus"]) || "paid",
     paystackReference: r.paystack_reference ? String(r.paystack_reference) : undefined,
@@ -658,6 +666,26 @@ export async function sbUpdateEvent(
   const payload: Record<string, unknown> = {
     updated_at: new Date().toISOString(),
   };
+  let nextSlug = slug;
+  if (patch.slug !== undefined && patch.slug.trim()) {
+    const candidate = patch.slug.trim().toLowerCase();
+    if (candidate !== slug.toLowerCase()) {
+      const { data: conflict } = await sb
+        .from("events")
+        .select("id")
+        .ilike("slug", candidate)
+        .neq("id", eventId)
+        .limit(1)
+        .maybeSingle();
+      if (conflict?.id) {
+        throw new Error(
+          `The hashtag link /${candidate} is already used by another event. Choose a different hashtag.`
+        );
+      }
+      payload.slug = candidate;
+      nextSlug = candidate;
+    }
+  }
   if (patch.title !== undefined) payload.title = patch.title;
   if (patch.subtitle !== undefined) payload.subtitle = patch.subtitle;
   if (patch.celebrantNames !== undefined) payload.celebrant_names = patch.celebrantNames;
@@ -679,18 +707,30 @@ export async function sbUpdateEvent(
   if (patch.secondaryColor !== undefined) payload.secondary_color = patch.secondaryColor;
   if (patch.colorSwatches !== undefined) payload.color_swatches = patch.colorSwatches;
   if (patch.prayerOrQuote !== undefined) payload.prayer_or_quote = patch.prayerOrQuote;
-  if (patch.bankDetails !== undefined) payload.bank_details = patch.bankDetails;
+  if (patch.bankDetails !== undefined) {
+    payload.bank_details = patch.bankDetails;
+    payload.paystack_subaccount_code = patch.bankDetails?.subaccountCode || null;
+  }
   if (patch.contacts !== undefined) payload.contacts = patch.contacts;
   if (patch.enableWelcomeCurtain !== undefined) payload.enable_welcome_curtain = patch.enableWelcomeCurtain;
+  if (patch.enableDirections !== undefined) payload.enable_directions = patch.enableDirections;
+  if (patch.enableSchedule !== undefined) payload.enable_schedule = patch.enableSchedule;
+  if (patch.enableDressCode !== undefined) payload.enable_dress_code = patch.enableDressCode;
+  if (patch.enableGifts !== undefined) payload.enable_gifts = patch.enableGifts;
   if (patch.enableCustomGifts !== undefined) payload.enable_custom_gifts = patch.enableCustomGifts;
   if (patch.enableCashGifts !== undefined) payload.enable_cash_gifts = patch.enableCashGifts;
   if (patch.enableOutfitBooking !== undefined) payload.enable_outfit_booking = patch.enableOutfitBooking;
+  if (patch.enableRsvp !== undefined) payload.enable_rsvp = patch.enableRsvp;
+  if (patch.enableWishes !== undefined) payload.enable_wishes = patch.enableWishes;
+  if (patch.enableContacts !== undefined) payload.enable_contacts = patch.enableContacts;
   if (patch.planTier !== undefined) payload.plan_tier = patch.planTier;
   if (patch.paymentStatus !== undefined) payload.payment_status = patch.paymentStatus;
   if (patch.isPublished !== undefined) payload.is_published = patch.isPublished;
 
   const { error } = await sb.from("events").update(payload).eq("id", eventId);
-  if (error) return null;
+  if (error) {
+    throw new Error(error.message || "Could not update event.");
+  }
 
   if (Array.isArray(patch.schedule)) {
     await sb.from("event_schedule_items").delete().eq("event_id", eventId);
@@ -707,7 +747,7 @@ export async function sbUpdateEvent(
     }
   }
 
-  return sbGetEventBySlug(slug);
+  return sbGetEventBySlug(nextSlug);
 }
 
 export async function sbDeleteEventBySlug(slug: string): Promise<boolean | null> {
@@ -1567,6 +1607,114 @@ export async function sbRemoveAdmin(adminId: string): Promise<boolean> {
     throw new Error(error.message || "Could not remove admin account.");
   }
   return Boolean(data);
+}
+
+function mapStoryMusic(r: Row): StoryMusicTrack {
+  const tags = Array.isArray(r.mood_tags)
+    ? (r.mood_tags as string[]).map((t) => String(t))
+    : [];
+  return {
+    id: String(r.id),
+    title: String(r.title || ""),
+    artist: String(r.artist || ""),
+    category: String(r.category || "Wedding"),
+    moodTags: tags,
+    audioUrl: String(r.audio_url || ""),
+    durationLabel: r.duration_label ? String(r.duration_label) : null,
+    isActive: r.is_active !== false,
+    createdByEmail: r.created_by_email ? String(r.created_by_email) : null,
+    createdAt: String(r.created_at),
+    updatedAt: String(r.updated_at || r.created_at),
+  };
+}
+
+export async function sbListStoryMusic(options?: {
+  includeInactive?: boolean;
+}): Promise<StoryMusicTrack[] | null> {
+  const sb = await getDbClient();
+  if (!sb) return null;
+  let query = sb
+    .from("story_music")
+    .select("*")
+    .order("created_at", { ascending: false });
+  if (!options?.includeInactive) {
+    query = query.eq("is_active", true);
+  }
+  const { data, error } = await query;
+  if (error || !data) return null;
+  return data.map((r) => mapStoryMusic(r as Row));
+}
+
+export async function sbCreateStoryMusic(input: {
+  title: string;
+  artist?: string;
+  category?: string;
+  moodTags?: string[];
+  audioUrl: string;
+  durationLabel?: string | null;
+  isActive?: boolean;
+  createdByEmail?: string | null;
+}): Promise<StoryMusicTrack | null> {
+  const sb = await getDbClient();
+  if (!sb) return null;
+  const { data, error } = await sb
+    .from("story_music")
+    .insert({
+      title: input.title.trim(),
+      artist: input.artist?.trim() || "",
+      category: input.category?.trim() || "Wedding",
+      mood_tags: input.moodTags || [],
+      audio_url: input.audioUrl.trim(),
+      duration_label: input.durationLabel?.trim() || null,
+      is_active: input.isActive ?? true,
+      created_by_email: input.createdByEmail || null,
+    })
+    .select("*")
+    .single();
+  if (error || !data) {
+    throw new Error(error?.message || "Could not save song to library.");
+  }
+  return mapStoryMusic(data as Row);
+}
+
+export async function sbUpdateStoryMusic(
+  id: string,
+  patch: Partial<{
+    title: string;
+    artist: string;
+    category: string;
+    moodTags: string[];
+    audioUrl: string;
+    durationLabel: string | null;
+    isActive: boolean;
+  }>
+): Promise<StoryMusicTrack | null> {
+  const sb = await getDbClient();
+  if (!sb) return null;
+  const payload: Record<string, unknown> = { updated_at: new Date().toISOString() };
+  if (patch.title !== undefined) payload.title = patch.title.trim();
+  if (patch.artist !== undefined) payload.artist = patch.artist.trim();
+  if (patch.category !== undefined) payload.category = patch.category.trim();
+  if (patch.moodTags !== undefined) payload.mood_tags = patch.moodTags;
+  if (patch.audioUrl !== undefined) payload.audio_url = patch.audioUrl.trim();
+  if (patch.durationLabel !== undefined) payload.duration_label = patch.durationLabel;
+  if (patch.isActive !== undefined) payload.is_active = patch.isActive;
+
+  const { data, error } = await sb
+    .from("story_music")
+    .update(payload)
+    .eq("id", id)
+    .select("*")
+    .maybeSingle();
+  if (error || !data) return null;
+  return mapStoryMusic(data as Row);
+}
+
+export async function sbDeleteStoryMusic(id: string): Promise<boolean | null> {
+  const sb = await getDbClient();
+  if (!sb) return null;
+  const { error } = await sb.from("story_music").delete().eq("id", id);
+  return !error;
 }
 
 export function generateUuidFallback(): string {

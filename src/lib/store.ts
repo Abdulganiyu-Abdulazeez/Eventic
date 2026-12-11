@@ -21,10 +21,12 @@ import {
   sbCreateHost,
   sbCreateOutfitOrder,
   sbCreatePaymentTransaction,
+  sbCreateStoryMusic,
   sbDeleteDiscountCode,
   sbDeleteEventBySlug,
   sbDeleteHost,
   sbDeleteOutfitItem,
+  sbDeleteStoryMusic,
   sbDeleteWishlistGift,
   sbGetEventByPaystackReference,
   sbGetEventBySlug,
@@ -36,6 +38,7 @@ import {
   sbListEvents,
   sbListHosts,
   sbListPendingPaymentTransactionsForHost,
+  sbListStoryMusic,
   sbLookupDiscountCode,
   sbMarkReferencePaid,
   sbRemoveAdmin,
@@ -46,6 +49,7 @@ import {
   sbUpdateHost,
   sbUpdatePaymentTransaction,
   sbUpdatePlatformSettings,
+  sbUpdateStoryMusic,
 } from "./supabase/repository";
 import type {
   AdminAccountRecord,
@@ -70,9 +74,11 @@ import type {
   RsvpRecord,
   ScheduleItem,
   SessionUser,
+  StoryMusicTrack,
   UserAccount,
 } from "./types";
 import { normalizeDiscountCode } from "./discounts";
+import { buildAutoGoogleMapsDirectionsUrl } from "./maps";
 
 const LOCAL_DB_PATH = path.join(process.cwd(), ".eventic-local-db.json");
 
@@ -114,6 +120,7 @@ function hydrateDatabase(raw: Partial<SeedDatabaseShape>): SeedDatabaseShape {
     Array.isArray(raw.adminAccounts) && raw.adminAccounts.length > 0
       ? raw.adminAccounts
       : seed.adminAccounts || [];
+  const storyMusic = Array.isArray(raw.storyMusic) ? raw.storyMusic : [];
 
   return {
     events,
@@ -123,6 +130,7 @@ function hydrateDatabase(raw: Partial<SeedDatabaseShape>): SeedDatabaseShape {
     paymentTransactions,
     discountCodes,
     adminAccounts,
+    storyMusic,
   };
 }
 
@@ -747,9 +755,11 @@ export async function createEvent(input: {
     venueAddress: input.venueAddress.trim(),
     mapUrl:
       input.mapUrl?.trim() ||
-      `https://maps.google.com/?q=${encodeURIComponent(
-        `${input.venueName} ${input.venueAddress} ${input.city}`
-      )}`,
+      buildAutoGoogleMapsDirectionsUrl(
+        input.venueName,
+        input.venueAddress,
+        input.city
+      ),
     publicTransportDirections:
       input.publicTransportDirections?.trim() ||
       "Use the Google Maps link for turn-by-turn directions to the venue.",
@@ -800,9 +810,16 @@ export async function createEvent(input: {
         ? 1000
         : 5000),
     enableWelcomeCurtain: input.eventType === "wedding",
+    enableDirections: true,
+    enableSchedule: true,
+    enableDressCode: true,
+    enableGifts: true,
     enableCustomGifts: true,
     enableCashGifts: true,
     enableOutfitBooking: true,
+    enableRsvp: true,
+    enableWishes: true,
+    enableContacts: true,
     planTier: input.planTier,
     paymentStatus: "paid" as const,
     paystackReference: input.paystackReference,
@@ -892,8 +909,25 @@ export async function updateEvent(
   slug: string,
   patch: Partial<EventRecord> & { schedule?: ScheduleItem[] }
 ): Promise<FullEventBundle | null> {
+  const cleanedPatch = stripUndefined(patch);
+
+  // If the host changed the hashtag, normalize it and derive the new live URL slug
+  // so saving switches the website URL to /<new-hashtag> and retires the old URL.
+  if (typeof cleanedPatch.hashtag === "string" && cleanedPatch.hashtag.trim()) {
+    const rawHash = cleanedPatch.hashtag.replace(/^#+/, "").trim();
+    if (rawHash) {
+      cleanedPatch.hashtag = `#${rawHash.replace(/\s+/g, "")}`;
+      cleanedPatch.slug = slugifyHashtag(
+        cleanedPatch.hashtag,
+        cleanedPatch.title || slug
+      );
+    }
+  } else if (typeof cleanedPatch.slug === "string" && cleanedPatch.slug.trim()) {
+    cleanedPatch.slug = slugifyEvent(cleanedPatch.slug);
+  }
+
   if (isSupabaseDatabaseConfigured()) {
-    const remote = await sbUpdateEvent(slug, stripUndefined(patch));
+    const remote = await sbUpdateEvent(slug, cleanedPatch);
     if (remote) return remote;
   }
   const db = await readLocalDb();
@@ -902,9 +936,21 @@ export async function updateEvent(
   );
   if (idx === -1) return null;
 
-  const { schedule, ...rawEventPatch } = patch;
-  const eventPatch = stripUndefined(rawEventPatch);
+  const { schedule, ...eventPatch } = cleanedPatch;
   const current = db.events[idx].event;
+
+  let nextSlug = current.slug;
+  if (eventPatch.slug && eventPatch.slug.toLowerCase() !== current.slug.toLowerCase()) {
+    const collision = db.events.some(
+      (b, i) => i !== idx && b.event.slug.toLowerCase() === eventPatch.slug!.toLowerCase()
+    );
+    if (collision) {
+      throw new Error(
+        `The hashtag link /${eventPatch.slug} is already used by another event. Choose a different hashtag.`
+      );
+    }
+    nextSlug = eventPatch.slug;
+  }
 
   const nextPrimary = eventPatch.primaryColor
     ? normalizeHex(eventPatch.primaryColor, current.primaryColor)
@@ -933,7 +979,7 @@ export async function updateEvent(
     secondaryColor: nextSecondary,
     colorSwatches: nextSwatches,
     id: current.id,
-    slug: current.slug,
+    slug: nextSlug,
   };
 
   if (Array.isArray(schedule)) {
@@ -1738,6 +1784,133 @@ export async function removeAdminAccount(adminId: string): Promise<boolean> {
     user.role = "host";
   }
   db.adminAccounts = list.filter((a) => a.id !== adminId);
+  await writeLocalDb(db);
+  return true;
+}
+
+// ============================================================
+// STORY MUSIC LIBRARY (ADMIN CURATED, SEARCHABLE BY HOSTS)
+// ============================================================
+export async function listStoryMusic(options?: {
+  includeInactive?: boolean;
+  query?: string;
+  category?: string;
+}): Promise<StoryMusicTrack[]> {
+  let tracks: StoryMusicTrack[];
+  if (isSupabaseDatabaseConfigured()) {
+    const remote = await sbListStoryMusic({
+      includeInactive: options?.includeInactive,
+    });
+    tracks = remote || [];
+  } else {
+    const db = await readLocalDb();
+    tracks = (db.storyMusic || []).filter((t) =>
+      options?.includeInactive ? true : t.isActive
+    );
+  }
+
+  const cat = (options?.category || "").trim().toLowerCase();
+  if (cat && cat !== "all") {
+    tracks = tracks.filter((t) => t.category.toLowerCase() === cat);
+  }
+
+  const q = (options?.query || "").trim().toLowerCase();
+  if (q) {
+    tracks = tracks.filter(
+      (t) =>
+        t.title.toLowerCase().includes(q) ||
+        t.artist.toLowerCase().includes(q) ||
+        t.category.toLowerCase().includes(q) ||
+        t.moodTags.some((tag) => tag.toLowerCase().includes(q))
+    );
+  }
+
+  return tracks;
+}
+
+export async function createStoryMusicTrack(input: {
+  title: string;
+  artist?: string;
+  category?: string;
+  moodTags?: string[];
+  audioUrl: string;
+  durationLabel?: string | null;
+  isActive?: boolean;
+  createdByEmail?: string | null;
+}): Promise<StoryMusicTrack> {
+  if (!input.title.trim()) {
+    throw new Error("Enter a song title.");
+  }
+  if (!input.audioUrl.trim()) {
+    throw new Error("Upload an audio file or paste an audio URL.");
+  }
+
+  if (isSupabaseDatabaseConfigured()) {
+    const created = await sbCreateStoryMusic(input);
+    if (!created) throw new Error("Failed to save track.");
+    return created;
+  }
+
+  const db = await readLocalDb();
+  const now = new Date().toISOString();
+  const track: StoryMusicTrack = {
+    id: makeId("trk"),
+    title: input.title.trim(),
+    artist: input.artist?.trim() || "",
+    category: input.category?.trim() || "Wedding",
+    moodTags: input.moodTags || [],
+    audioUrl: input.audioUrl.trim(),
+    durationLabel: input.durationLabel?.trim() || null,
+    isActive: input.isActive ?? true,
+    createdByEmail: input.createdByEmail || null,
+    createdAt: now,
+    updatedAt: now,
+  };
+  db.storyMusic = [track, ...(db.storyMusic || [])];
+  await writeLocalDb(db);
+  return track;
+}
+
+export async function updateStoryMusicTrack(
+  id: string,
+  patch: Partial<{
+    title: string;
+    artist: string;
+    category: string;
+    moodTags: string[];
+    audioUrl: string;
+    durationLabel: string | null;
+    isActive: boolean;
+  }>
+): Promise<StoryMusicTrack | null> {
+  if (isSupabaseDatabaseConfigured()) {
+    return sbUpdateStoryMusic(id, patch);
+  }
+  const db = await readLocalDb();
+  const item = (db.storyMusic || []).find((t) => t.id === id);
+  if (!item) return null;
+  if (patch.title !== undefined) item.title = patch.title.trim();
+  if (patch.artist !== undefined) item.artist = patch.artist.trim();
+  if (patch.category !== undefined) item.category = patch.category.trim();
+  if (patch.moodTags !== undefined) item.moodTags = patch.moodTags;
+  if (patch.audioUrl !== undefined) item.audioUrl = patch.audioUrl.trim();
+  if (patch.durationLabel !== undefined) item.durationLabel = patch.durationLabel;
+  if (patch.isActive !== undefined) item.isActive = patch.isActive;
+  item.updatedAt = new Date().toISOString();
+  await writeLocalDb(db);
+  return item;
+}
+
+export async function deleteStoryMusicTrack(id: string): Promise<boolean> {
+  if (isSupabaseDatabaseConfigured()) {
+    const ok = await sbDeleteStoryMusic(id);
+    if (ok !== null) return ok;
+  }
+  const db = await readLocalDb();
+  const list = db.storyMusic || [];
+  const next = list.filter((t) => t.id !== id);
+  if (next.length === list.length) return false;
+  db.storyMusic = next;
   await writeLocalDb(db);
   return true;
 }

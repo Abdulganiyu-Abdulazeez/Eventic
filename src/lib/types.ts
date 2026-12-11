@@ -202,9 +202,16 @@ export interface EventRecord {
   rsvpDeadline?: string;
   guestCapacity: number;
   enableWelcomeCurtain: boolean;
+  enableDirections?: boolean;
+  enableSchedule?: boolean;
+  enableDressCode?: boolean;
+  enableGifts?: boolean;
   enableCustomGifts: boolean;
   enableCashGifts: boolean;
   enableOutfitBooking: boolean;
+  enableRsvp?: boolean;
+  enableWishes?: boolean;
+  enableContacts?: boolean;
   planTier: PlanTier;
   paymentStatus: "pending" | "paid";
   paystackReference?: string;
@@ -299,6 +306,20 @@ export interface AdminAccountRecord {
   isDefault: boolean;
   status: AdminAccountStatus;
   addedByEmail?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface StoryMusicTrack {
+  id: string;
+  title: string;
+  artist: string;
+  category: string;
+  moodTags: string[];
+  audioUrl: string;
+  durationLabel?: string | null;
+  isActive: boolean;
+  createdByEmail?: string | null;
   createdAt: string;
   updatedAt: string;
 }
