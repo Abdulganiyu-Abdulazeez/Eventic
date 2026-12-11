@@ -48,6 +48,14 @@ export async function GET(request: Request) {
       return NextResponse.redirect(dashTarget);
     }
 
+    // If a host just upgraded an event plan, redirect back with upgraded=1 banner
+    if (result.verified && result.kind === "plan_upgrade" && result.fulfilledSlug) {
+      const dashTarget = new URL(`/dashboard/${result.fulfilledSlug}`, origin);
+      dashTarget.searchParams.set("upgraded", "1");
+      dashTarget.searchParams.set("reference", reference);
+      return NextResponse.redirect(dashTarget);
+    }
+
     const target = new URL(safeReturn, origin);
     target.searchParams.set("reference", reference);
     target.searchParams.set(
