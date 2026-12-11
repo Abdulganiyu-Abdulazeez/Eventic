@@ -39,8 +39,10 @@ import {
   type RsvpRecord,
 } from "@/lib/types";
 import { deriveEventPalette } from "@/lib/theme-engine";
+import { getTierEntitlements } from "@/lib/plan-tiers";
 import { startDirectCheckout } from "@/lib/checkout-client";
 import { EventCursorEffect } from "@/components/event/EventCursorEffect";
+import { GrandMotionStage } from "@/components/event/GrandMotionStage";
 
 function useCountdown(targetIso: string) {
   const [now, setNow] = useState<number | null>(null);
@@ -132,8 +134,14 @@ export function PublicEventSite({
     [bundle.event.primaryColor, bundle.event.secondaryColor]
   );
   const countdown = useCountdown(bundle.event.eventDate);
+  const tierEntitlements = useMemo(
+    () => getTierEntitlements(bundle.event.planTier),
+    [bundle.event.planTier]
+  );
 
-  const [curtainOpen, setCurtainOpen] = useState(bundle.event.enableWelcomeCurtain);
+  const [curtainOpen, setCurtainOpen] = useState(
+    tierEntitlements.canUseWelcomeCurtain && bundle.event.enableWelcomeCurtain
+  );
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
@@ -756,7 +764,9 @@ export function PublicEventSite({
   const showSchedule = bundle.event.enableSchedule !== false;
   const showDressCode = bundle.event.enableDressCode !== false;
   const showOutfits =
-    bundle.event.enableOutfitBooking && bundle.outfits.length > 0;
+    tierEntitlements.canUseAsoEbi &&
+    bundle.event.enableOutfitBooking &&
+    bundle.outfits.length > 0;
   const showAttireSection = showDressCode || showOutfits;
   const showGifts = bundle.event.enableGifts !== false;
   const showCash = Boolean(bundle.event.enableCashGifts);
@@ -816,18 +826,27 @@ export function PublicEventSite({
 
   return (
     <div
-      className="min-h-screen transition-colors"
+      data-grand-motion-root={tierEntitlements.canUseMotionEffects ? "true" : undefined}
+      className="relative min-h-screen transition-colors"
       style={{ backgroundColor: palette.bg, color: palette.ink }}
     >
-      {/* Dynamic event-type + two-colour cursor trail */}
-      <EventCursorEffect
-        eventType={bundle.event.eventType}
-        primaryColor={palette.accent}
-        secondaryColor={palette.secondary}
-      />
+      {/* Grand-tier motion graphics & sleek event-matched cursor effect */}
+      {tierEntitlements.canUseMotionEffects && (
+        <>
+          <GrandMotionStage
+            primaryColor={palette.accent}
+            secondaryColor={palette.secondary}
+          />
+          <EventCursorEffect
+            eventType={bundle.event.eventType}
+            primaryColor={palette.accent}
+            secondaryColor={palette.secondary}
+          />
+        </>
+      )}
 
-      {/* Welcome Curtain */}
-      {curtainOpen && (
+      {/* Welcome Curtain (Popular & Grand tiers) */}
+      {tierEntitlements.canUseWelcomeCurtain && curtainOpen && (
         <div
           className="fixed inset-0 z-50 flex flex-col items-center justify-center px-6 text-center text-white"
           style={{ backgroundColor: palette.curtainBg }}

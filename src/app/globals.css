@@ -63,3 +63,68 @@ body {
 .animate-confetti {
   animation: confettiFall 1.6s ease-out forwards;
 }
+
+/* Grand Tier Motion Graphics */
+@keyframes grandOrbDriftA {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(38px, 28px, 0) scale(1.12);
+  }
+}
+
+@keyframes grandOrbDriftB {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(-44px, 34px, 0) scale(1.08);
+  }
+}
+
+@keyframes grandOrbDriftC {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(24px, -32px, 0) scale(1.14);
+  }
+}
+
+.grand-orb-one {
+  animation: grandOrbDriftA 14s ease-in-out infinite;
+}
+
+.grand-orb-two {
+  animation: grandOrbDriftB 18s ease-in-out infinite;
+}
+
+.grand-orb-three {
+  animation: grandOrbDriftC 16s ease-in-out infinite;
+}
+
+.grand-reveal-item {
+  opacity: 0;
+  transform: translate3d(0, 26px, 0);
+  transition: opacity 0.72s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.72s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.grand-reveal-item.grand-reveal-visible {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .grand-orb-one,
+  .grand-orb-two,
+  .grand-orb-three {
+    animation: none;
+  }
+  .grand-reveal-item {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+}
