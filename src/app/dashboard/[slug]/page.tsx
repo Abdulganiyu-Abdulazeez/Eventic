@@ -1,6 +1,6 @@
 import { notFound, redirect } from "next/navigation";
-import { canManageEvent, getCurrentSession } from "@/lib/auth";
-import { getEventBySlug } from "@/lib/store";
+import { canManageEvent, getCurrentSession, isEventOwner } from "@/lib/auth";
+import { getEventBySlug, getPlatformSettings } from "@/lib/store";
 import { EventDashboardClient } from "@/components/dashboard/EventDashboardClient";
 
 export const dynamic = "force-dynamic";
@@ -16,7 +16,10 @@ export default async function EventDashboardPage({
     redirect(`/login?next=${encodeURIComponent(`/dashboard/${slug}`)}`);
   }
 
-  const bundle = await getEventBySlug(slug);
+  const [bundle, settings] = await Promise.all([
+    getEventBySlug(slug),
+    getPlatformSettings(),
+  ]);
   if (!bundle) {
     notFound();
   }
@@ -25,5 +28,12 @@ export default async function EventDashboardPage({
     redirect("/dashboard");
   }
 
-  return <EventDashboardClient initialBundle={bundle} />;
+  return (
+    <EventDashboardClient
+      initialBundle={bundle}
+      settings={settings}
+      userEmail={session.email}
+      isOwner={isEventOwner(session, bundle.event)}
+    />
+  );
 }
