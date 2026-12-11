@@ -2,10 +2,52 @@ import { NextResponse } from "next/server";
 import { canManageEvent, requireHostApi } from "@/lib/auth";
 import {
   createDynamicSubaccount,
+  fetchSubaccountDetails,
   listNigerianBanks,
   resolveBankAccount,
 } from "@/lib/paystack";
 import { getEventBySlug, getPlatformSettings, updateEvent } from "@/lib/store";
+
+export async function GET(request: Request) {
+  const auth = await requireHostApi();
+  if (!auth.allowed || !auth.session) {
+    return NextResponse.json(
+      { error: auth.reason || "Authentication required." },
+      { status: 401 }
+    );
+  }
+
+  const { searchParams } = new URL(request.url);
+  const slug = String(searchParams.get("slug") || "").trim();
+  if (!slug) {
+    return NextResponse.json({ error: "Event slug is required." }, { status: 400 });
+  }
+
+  const bundle = await getEventBySlug(slug);
+  if (!bundle) {
+    return NextResponse.json({ error: "Event not found." }, { status: 404 });
+  }
+  if (!canManageEvent(auth.session, bundle.event)) {
+    return NextResponse.json(
+      { error: "You do not have permission to inspect payout settings for this event." },
+      { status: 403 }
+    );
+  }
+
+  const code = bundle.event.bankDetails?.subaccountCode;
+  if (!code) {
+    return NextResponse.json({
+      synced: false,
+      error: "No bank subaccount has been connected for this event yet.",
+    });
+  }
+
+  const status = await fetchSubaccountDetails(code);
+  return NextResponse.json({
+    synced: status.verified && status.active,
+    ...status,
+  });
+}
 
 export async function POST(request: Request) {
   const auth = await requireHostApi();
