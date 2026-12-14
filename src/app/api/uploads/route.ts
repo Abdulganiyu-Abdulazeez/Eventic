@@ -3,6 +3,9 @@ import path from "node:path";
 import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { createServiceClient } from "@/lib/supabase/admin";
+import { requireHostApi } from "@/lib/auth";
+import { isSupabaseAuthMode } from "@/lib/security";
 
 const ALLOWED_IMAGE_TYPES: Record<string, string> = {
   "image/jpeg": ".jpg",
@@ -36,12 +39,7 @@ export async function POST(request: Request) {
     }
 
     const imageExt = ALLOWED_IMAGE_TYPES[file.type];
-    const audioExt =
-      ALLOWED_AUDIO_TYPES[file.type] ||
-      (/\.(mp3|m4a|wav|ogg|aac)$/i.test(file.name)
-        ? path.extname(file.name).toLowerCase()
-        : undefined);
-
+    const audioExt = ALLOWED_AUDIO_TYPES[file.type];
     const isAudio = !imageExt && Boolean(audioExt);
     const ext = imageExt || audioExt;
 
@@ -54,6 +52,20 @@ export async function POST(request: Request) {
         { status: 400 }
       );
     }
+
+    // Guests may upload gift photos; audio (event music) is host-only.
+    if (isAudio) {
+      const auth = await requireHostApi();
+      if (!auth.allowed) {
+        return NextResponse.json(
+          { error: "Sign in as the event host to upload music." },
+          { status: 401 }
+        );
+      }
+    }
+
+    // Content type is derived from the allowlist, never from the file name.
+    const contentType = file.type;
 
     const limit = isAudio ? MAX_AUDIO_BYTES : MAX_IMAGE_BYTES;
     if (file.size > limit) {
@@ -73,22 +85,22 @@ export async function POST(request: Request) {
     const filename = `${prefix}-${Date.now()}-${crypto.randomBytes(5).toString("hex")}${ext}`;
     const storagePath = isAudio ? `music/${filename}` : filename;
 
-    // If Supabase is configured, upload directly to the event-uploads storage bucket
-    const supabase = await createClient();
-    if (supabase) {
+    // If Supabase is configured, upload to the event-uploads bucket under a fresh
+    // random name (never upsert, so existing files can't be overwritten).
+    const supabase = createServiceClient() ?? (await createClient());
+    if (supabase && isSupabaseAuthMode()) {
       const { error } = await supabase.storage
         .from("event-uploads")
-        .upload(storagePath, buffer, {
-          contentType: file.type || (isAudio ? "audio/mpeg" : "image/jpeg"),
-          upsert: true,
-        });
+        .upload(storagePath, buffer, { contentType, upsert: false });
 
-      if (!error) {
-        const { data } = supabase.storage
-          .from("event-uploads")
-          .getPublicUrl(storagePath);
-        return NextResponse.json({ url: data.publicUrl }, { status: 201 });
+      if (error) {
+        return NextResponse.json(
+          { error: "Upload failed. Please try again." },
+          { status: 502 }
+        );
       }
+      const { data } = supabase.storage.from("event-uploads").getPublicUrl(storagePath);
+      return NextResponse.json({ url: data.publicUrl }, { status: 201 });
     }
 
     // Local persistence fallback for dev mode

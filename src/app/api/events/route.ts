@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getCurrentSession, requireHostApi } from "@/lib/auth";
+import { getCurrentSession, requireAdminApi } from "@/lib/auth";
 import { createEvent, listEventsForSession } from "@/lib/store";
 
 export async function GET() {
@@ -11,12 +11,17 @@ export async function GET() {
   return NextResponse.json({ events });
 }
 
+/**
+ * Direct event creation is admin-only. Hosts launch events exclusively through
+ * verified Paystack checkout (/api/paystack/*) or a 100% discount code
+ * (/api/events/launch-with-discount), so a plan can never be created unpaid.
+ */
 export async function POST(request: Request) {
-  const auth = await requireHostApi();
+  const auth = await requireAdminApi();
   if (!auth.allowed || !auth.session) {
     return NextResponse.json(
-      { error: auth.reason || "Create an account or sign in to launch an event." },
-      { status: 401 }
+      { error: "Launch your event through checkout to choose a plan." },
+      { status: 403 }
     );
   }
 

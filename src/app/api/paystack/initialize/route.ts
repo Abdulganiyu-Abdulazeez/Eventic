@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { getPublicOrigin, safeRelativePath } from "@/lib/security";
 import { canManageEvent, getCurrentSession } from "@/lib/auth";
 import {
   generatePaystackReference,
@@ -16,23 +17,6 @@ import {
   isValidUpgradeTarget,
 } from "@/lib/plan-tiers";
 import { getPricingPlans, type PaymentTransactionKind, type PlanTier } from "@/lib/types";
-
-function getPublicOrigin(request: Request): string {
-  const url = new URL(request.url);
-  const forwardedHost = request.headers.get("x-forwarded-host");
-  const forwardedProto = request.headers.get("x-forwarded-proto") || "https";
-  if (forwardedHost && !forwardedHost.includes("localhost")) {
-    return `${forwardedProto}://${forwardedHost}`;
-  }
-  if (!url.origin.includes("localhost")) {
-    return url.origin;
-  }
-  const envUrl = process.env.NEXT_PUBLIC_APP_URL?.trim();
-  if (envUrl && process.env.NODE_ENV === "production" && !envUrl.includes("localhost")) {
-    return envUrl.replace(/\/+$/, "");
-  }
-  return url.origin;
-}
 
 function inferKind(prefix?: string, explicitKind?: string): PaymentTransactionKind {
   if (
@@ -236,16 +220,15 @@ export async function POST(request: Request) {
 
     const reference = generatePaystackReference(body.prefix || "EVT");
     const origin = getPublicOrigin(request);
-    const returnTo =
-      typeof body.returnTo === "string" && body.returnTo.startsWith("/")
-        ? body.returnTo
-        : kind === "event_checkout"
+    const defaultReturn =
+      kind === "event_checkout"
         ? "/dashboard"
         : kind === "plan_upgrade" && eventSlug
         ? `/dashboard/${eventSlug}`
         : eventSlug
         ? `/${eventSlug}`
         : "/";
+    const returnTo = safeRelativePath(body.returnTo, defaultReturn);
 
     // Always route Paystack redirect through our resilient server callback first
     const callbackUrl = `${origin}/api/paystack/callback?returnTo=${encodeURIComponent(

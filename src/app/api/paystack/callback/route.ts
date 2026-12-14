@@ -1,23 +1,7 @@
 import { NextResponse } from "next/server";
+import { getPublicOrigin, safeRelativePath } from "@/lib/security";
 import { getCurrentSession } from "@/lib/auth";
 import { verifyAndFulfillPayment } from "@/lib/payment-recovery";
-
-function getPublicOrigin(request: Request): string {
-  const url = new URL(request.url);
-  const forwardedHost = request.headers.get("x-forwarded-host");
-  const forwardedProto = request.headers.get("x-forwarded-proto") || "https";
-  if (forwardedHost && !forwardedHost.includes("localhost")) {
-    return `${forwardedProto}://${forwardedHost}`;
-  }
-  if (!url.origin.includes("localhost")) {
-    return url.origin;
-  }
-  const envUrl = process.env.NEXT_PUBLIC_APP_URL?.trim();
-  if (envUrl && process.env.NODE_ENV === "production" && !envUrl.includes("localhost")) {
-    return envUrl.replace(/\/+$/, "");
-  }
-  return url.origin;
-}
 
 /**
  * Resilient Paystack Callback URL (e.g. https://useeventic.vercel.app/api/paystack/callback).
@@ -29,8 +13,7 @@ export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const origin = getPublicOrigin(request);
   const reference = searchParams.get("reference") || searchParams.get("trxref");
-  const returnTo = searchParams.get("returnTo") || "/dashboard";
-  const safeReturn = returnTo.startsWith("/") ? returnTo : "/dashboard";
+  const safeReturn = safeRelativePath(searchParams.get("returnTo"), "/dashboard");
 
   if (!reference) {
     return NextResponse.redirect(new URL(safeReturn, origin));

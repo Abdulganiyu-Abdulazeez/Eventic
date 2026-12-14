@@ -15,6 +15,7 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { createClient, isSupabaseConfigured } from "@/lib/supabase/client";
+import { safeRelativePath } from "@/lib/security";
 
 type AuthMode =
   | "signin"
@@ -69,8 +70,7 @@ function PasswordInput({
 function LoginContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const nextPath = searchParams.get("next") || "/dashboard";
-  const safeNext = nextPath.startsWith("/") ? nextPath : "/dashboard";
+  const safeNext = safeRelativePath(searchParams.get("next"), "/dashboard");
   const modeParam = searchParams.get("mode");
   const initialMode: AuthMode =
     modeParam === "signup"

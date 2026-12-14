@@ -83,6 +83,7 @@ import type {
   UserAccount,
 } from "./types";
 import { normalizeDiscountCode } from "./discounts";
+import { isSafeSlug } from "./security";
 import { buildAutoGoogleMapsDirectionsUrl } from "./maps";
 import { getGuestCapacityForTier, isValidUpgradeTarget } from "./plan-tiers";
 
@@ -643,8 +644,13 @@ export async function listEvents(): Promise<FullEventBundle[]> {
 export async function getEventBySlug(
   slug: string
 ): Promise<FullEventBundle | null> {
-  const clean = decodeURIComponent(slug).replace(/^#+/, "").trim();
-  if (!clean) return null;
+  let clean = "";
+  try {
+    clean = decodeURIComponent(slug).replace(/^#+/, "").trim();
+  } catch {
+    return null;
+  }
+  if (!clean || !isSafeSlug(clean)) return null;
   if (isSupabaseDatabaseConfigured()) {
     const remote = await sbGetEventBySlug(clean);
     if (remote) return remote;

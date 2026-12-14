@@ -139,7 +139,14 @@ export async function POST(
           { status: 400 }
         );
       }
-      await redeemDiscountCodeUsage(cleanCode).catch(() => {});
+      // Atomically consume one redemption; refuse if the code hit its limit meanwhile
+      const redeemed = await redeemDiscountCodeUsage(cleanCode).catch(() => false);
+      if (!redeemed) {
+        return NextResponse.json(
+          { error: "This discount code is no longer available or has reached its limit." },
+          { status: 409 }
+        );
+      }
     }
 
     const upgraded = await upgradeEventPlan(bundle.event.slug, targetTier);

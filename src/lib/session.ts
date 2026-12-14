@@ -3,13 +3,18 @@ import type { SessionUser } from "@/lib/types";
 
 export const SESSION_COOKIE_NAME = "eventic_session";
 
-function getSessionSecret(): string {
-  return (
-    process.env.SESSION_SECRET ||
-    process.env.SUPABASE_SECRET_KEY ||
-    process.env.PAYSTACK_SECRET_KEY ||
-    "eventic-local-dev-session-secret-change-in-prod"
-  );
+const DEV_ONLY_SESSION_SECRET = "eventic-local-dev-session-secret-change-in-prod";
+
+/**
+ * Secret used to sign local-mode session cookies. Never reuses the Paystack key,
+ * and never falls back to a hardcoded string in production.
+ */
+function getSessionSecret(): string | null {
+  const configured =
+    process.env.SESSION_SECRET?.trim() || process.env.SUPABASE_SECRET_KEY?.trim();
+  if (configured) return configured;
+  if (process.env.NODE_ENV === "production") return null;
+  return DEV_ONLY_SESSION_SECRET;
 }
 
 export function hashPassword(password: string): string {
@@ -32,6 +37,10 @@ export function generateVerificationCode(): string {
 }
 
 export function signSessionToken(user: SessionUser): string {
+  const secret = getSessionSecret();
+  if (!secret) {
+    throw new Error("SESSION_SECRET is not configured.");
+  }
   const payload = Buffer.from(
     JSON.stringify({
       ...user,
@@ -40,7 +49,7 @@ export function signSessionToken(user: SessionUser): string {
   ).toString("base64url");
 
   const sig = crypto
-    .createHmac("sha256", getSessionSecret())
+    .createHmac("sha256", secret)
     .update(payload)
     .digest("base64url");
 
@@ -49,12 +58,14 @@ export function signSessionToken(user: SessionUser): string {
 
 export function verifySessionToken(token: string | undefined): SessionUser | null {
   if (!token) return null;
+  const secret = getSessionSecret();
+  if (!secret) return null;
   const parts = token.split(".");
   if (parts.length !== 2) return null;
   const [payload, sig] = parts;
 
   const expected = crypto
-    .createHmac("sha256", getSessionSecret())
+    .createHmac("sha256", secret)
     .update(payload)
     .digest("base64url");
 

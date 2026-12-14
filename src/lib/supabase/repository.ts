@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import { createServiceClient } from "@/lib/supabase/admin";
 import { createClient as createCookieServerClient } from "@/lib/supabase/server";
 import { normalizeHex } from "@/lib/theme-engine";
+import { isSafeSlug } from "@/lib/security";
 
 async function getDbClient() {
   if (process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY) {
@@ -519,7 +520,8 @@ export async function sbGetEventBySlug(
   const sb = await getDbClient();
   if (!sb) return null;
   const clean = decodeURIComponent(slug).replace(/^#/, "").trim();
-  if (!clean) return null;
+  // Only [A-Za-z0-9-] may reach the PostgREST .or() filter (no wildcards, commas or dots)
+  if (!clean || !isSafeSlug(clean)) return null;
   const { data, error } = await sb
     .from("events")
     .select("*")
@@ -717,6 +719,10 @@ export async function sbUpdateEvent(
   if (patch.heroImageUrl !== undefined) payload.hero_image_url = patch.heroImageUrl;
   if (patch.venueImageUrl !== undefined) payload.venue_image_url = patch.venueImageUrl;
   if (patch.audioUrl !== undefined) payload.audio_url = patch.audioUrl;
+  if (patch.eventDate !== undefined && patch.eventDate) payload.event_date = patch.eventDate;
+  if (patch.eventEndTime !== undefined) payload.event_end_time = patch.eventEndTime || null;
+  if (patch.rsvpDeadline !== undefined) payload.rsvp_deadline = patch.rsvpDeadline || null;
+  if (patch.dressCodeTitle !== undefined) payload.dress_code_title = patch.dressCodeTitle;
   if (patch.venueName !== undefined) payload.venue_name = patch.venueName;
   if (patch.venueAddress !== undefined) payload.venue_address = patch.venueAddress;
   if (patch.city !== undefined) payload.city = patch.city;

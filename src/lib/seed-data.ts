@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { hashPassword } from "./session";
 import type {
   AdminAccountRecord,
@@ -709,9 +710,11 @@ export function createSeedDatabase(): SeedDatabaseShape {
       fullName: "Abdulganiyu Abdulazeez",
       email: "abdulganiyuabdulazeez20@gmail.com",
       phone: "+234 800 383 6842",
-      passwordHash: process.env.DEFAULT_ADMIN_PASSWORD
-        ? hashPassword(process.env.DEFAULT_ADMIN_PASSWORD)
-        : "b24a32d877246ac7b6df5e0d18c6aba3:dd04397b013b2e53de8eb9740f6e5388ec529903a56d6cda7b023de7c11ace59c05d5fdfb209837105bcac3212a84a883872d61d018b5bf68ba679ec745a5a6d",
+      // Local dev only. Set DEFAULT_ADMIN_PASSWORD in .env.local to sign in as this admin;
+      // without it the account has an unusable random password.
+      passwordHash: hashPassword(
+        process.env.DEFAULT_ADMIN_PASSWORD || randomBytes(32).toString("hex")
+      ),
       authProvider: "email",
       emailVerified: true,
       role: "admin",

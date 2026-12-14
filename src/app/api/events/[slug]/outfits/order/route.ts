@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { verifyAndFulfillPayment } from "@/lib/payment-recovery";
 import { getTierEntitlements } from "@/lib/plan-tiers";
 import { createOutfitOrder, getEventBySlug } from "@/lib/store";
 
@@ -36,6 +37,16 @@ export async function POST(
       );
     }
 
+    // Paid records are only ever created by server-side Paystack verification.
+    if (typeof body.paystackReference === "string" && body.paystackReference.trim()) {
+      const result = await verifyAndFulfillPayment(body.paystackReference.trim(), {
+        fallbackKind: "aso_ebi",
+        fallbackPayload: body,
+        fallbackEventSlug: slug,
+      });
+      return NextResponse.json(result, { status: result.verified ? 201 : 202 });
+    }
+
     const order = await createOutfitOrder(slug, {
       outfitItemId: body.outfitItemId,
       guestName: body.guestName,
@@ -44,8 +55,7 @@ export async function POST(
       sizeOrOption: body.sizeOrOption,
       quantity: Number(body.quantity) || 1,
       deliveryNote: body.deliveryNote,
-      paymentStatus: body.paymentStatus || "paid",
-      paystackReference: body.paystackReference,
+      paymentStatus: "pending",
     });
 
     if (!order) {

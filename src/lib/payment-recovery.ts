@@ -159,7 +159,17 @@ export async function verifyAndFulfillPayment(
     lastError: null,
   }).catch(() => {});
 
-  const kind = tx?.kind || options?.fallbackKind;
+  // Host purchases (event launch / plan upgrade) are ONLY fulfilled from the server ledger,
+  // never from client-supplied kind/payload, so a cheap payment cannot be replayed as a plan.
+  const fallbackKind =
+    options?.fallbackKind === "cash_gift" ||
+    options?.fallbackKind === "wishlist_cash" ||
+    options?.fallbackKind === "aso_ebi"
+      ? options.fallbackKind
+      : undefined;
+  const kind = tx?.kind || fallbackKind;
+  // The amount Paystack actually settled is authoritative for guest gift records.
+  const settledAmountNgn = verification.amountNgn ?? tx?.expectedAmountNgn ?? 0;
   const payload =
     tx?.payload && Object.keys(tx.payload).length > 0
       ? tx.payload
@@ -233,12 +243,12 @@ export async function verifyAndFulfillPayment(
       }
     } else if (kind === "cash_gift" && targetSlug) {
       const marked = await markReferencePaid(cleanRef);
-      if (!marked && payload.guestName && payload.amountNgn) {
+      if (!marked && payload.guestName && settledAmountNgn > 0) {
         const created = await createCashGift(targetSlug, {
           guestName: String(payload.guestName),
           guestEmail: String(payload.guestEmail || tx?.customerEmail || "guest@eventic.ng"),
           guestPhone: String(payload.guestPhone || "—"),
-          amountNgn: Number(payload.amountNgn),
+          amountNgn: settledAmountNgn,
           giftMode: "instant_pay",
           isAnonymous: Boolean(payload.isAnonymous),
           message: payload.message ? String(payload.message) : undefined,
@@ -256,7 +266,7 @@ export async function verifyAndFulfillPayment(
           guestName: String(payload.guestName),
           guestEmail: payload.guestEmail ? String(payload.guestEmail) : tx?.customerEmail,
           guestPhone: String(payload.guestPhone || "—"),
-          amountNgn: Number(payload.amountNgn || verification.amountNgn || 0),
+          amountNgn: settledAmountNgn,
           isAnonymous: Boolean(payload.isAnonymous),
           note: payload.note ? String(payload.note) : undefined,
           paymentStatus: "paid",

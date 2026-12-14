@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getEventBySlug } from "@/lib/store";
+import { toPublicEventBundle } from "@/lib/security";
 import { PublicEventSite } from "@/components/event/PublicEventSite";
 
 export const dynamic = "force-dynamic";
@@ -33,5 +34,5 @@ export default async function HashtagPublicEventPage({
     notFound();
   }
 
-  return <PublicEventSite initialBundle={bundle} />;
+  return <PublicEventSite initialBundle={toPublicEventBundle(bundle)} />;
 }
