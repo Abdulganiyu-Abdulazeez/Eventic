@@ -47,7 +47,7 @@ Open `http://localhost:3000`. Without `.env.local`, Eventic runs locally with a 
    - `NEXT_PUBLIC_APP_URL` (`http://localhost:3000` locally or `https://useeventic.vercel.app` in production)
    - `SUPABASE_SECRET_KEY` **(required in production)**: server-only service key. Payment fulfilment, webhooks, uploads and guest records depend on it, and migration 10 blocks these writes without it.
    - `SESSION_SECRET` (a long random string): signs local-mode session cookies. It's required if you ever run without Supabase in production.
-2. Apply every SQL migration in `supabase/migrations/` in filename order (currently `…000001` through `…000010`).
+2. Apply every SQL migration in `supabase/migrations/` in filename order (currently `…000001` through `…000012`).
    Set `SUPABASE_SECRET_KEY` and redeploy **before** applying `20261214000010_security_hardening.sql`.
 3. In **Supabase Dashboard → Authentication**:
    - **URL Configuration**: Set Site URL to `https://useeventic.vercel.app` and allowlist `https://useeventic.vercel.app/auth/callback`, `https://useeventic.vercel.app/**`, and `http://localhost:3000/auth/callback`.
