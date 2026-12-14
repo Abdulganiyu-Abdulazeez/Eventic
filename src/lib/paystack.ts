@@ -152,7 +152,7 @@ export async function resolveBankAccount(
 
 /**
  * Dynamically creates a Paystack Subaccount for a celebrant/host so that
- * incoming cash gifts and Aso Ebi payments automatically settle into their
+ * incoming cash gifts and outfit payments automatically settle into their
  * Nigerian bank account while Eventic retains its configured platform fee % (default 0%).
  */
 export async function createDynamicSubaccount(input: {

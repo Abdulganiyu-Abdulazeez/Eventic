@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { verifyAndFulfillPayment } from "@/lib/payment-recovery";
 import { createGiftPledge } from "@/lib/store";
 
 export async function POST(
@@ -23,9 +24,19 @@ export async function POST(
       );
     }
 
+    // Paid records are only ever created by server-side Paystack verification.
+    if (typeof body.paystackReference === "string" && body.paystackReference.trim()) {
+      const result = await verifyAndFulfillPayment(body.paystackReference.trim(), {
+        fallbackKind: "wishlist_cash",
+        fallbackPayload: body,
+        fallbackEventSlug: slug,
+      });
+      return NextResponse.json(result, { status: result.verified ? 201 : 202 });
+    }
+
     const result = await createGiftPledge(slug, {
       giftItemId: body.giftItemId,
-      pledgeType: body.pledgeType || "item",
+      pledgeType: body.pledgeType === "custom_item" ? "custom_item" : "item",
       guestName: body.guestName,
       guestEmail: body.guestEmail,
       guestPhone: body.guestPhone,
@@ -35,8 +46,7 @@ export async function POST(
       customItemName: body.customItemName,
       customItemImageUrl: body.customItemImageUrl,
       note: body.note,
-      paymentStatus: body.paymentStatus,
-      paystackReference: body.paystackReference,
+      paymentStatus: "pledged",
     });
 
     if (!result) {

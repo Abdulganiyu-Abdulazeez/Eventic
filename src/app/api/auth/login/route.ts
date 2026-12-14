@@ -1,14 +1,26 @@
 import { NextResponse } from "next/server";
+import { isSupabaseAuthMode, safeRelativePath } from "@/lib/security";
 import { authenticateEmailUser } from "@/lib/store";
 import { SESSION_COOKIE_NAME, signSessionToken } from "@/lib/session";
 
+function localAuthDisabled() {
+  return NextResponse.json(
+    { error: "This sign-in method is not available." },
+    { status: 404 }
+  );
+}
+
 export async function POST(request: Request) {
+  // Legacy local JSON auth is dev-only; Supabase Auth handles this in production.
+  if (isSupabaseAuthMode()) {
+    return localAuthDisabled();
+  }
   try {
     const body = await request.json();
     const email = String(body.email || "").trim().toLowerCase();
     const password = String(body.password || "");
     const requireAdmin = Boolean(body.requireAdmin);
-    const next = typeof body.next === "string" && body.next.startsWith("/") ? body.next : "/dashboard";
+    const next = safeRelativePath(body.next, "/dashboard");
 
     if (!email || !password) {
       return NextResponse.json(

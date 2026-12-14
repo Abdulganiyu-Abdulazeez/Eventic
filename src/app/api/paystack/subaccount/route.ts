@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { canManageEvent, requireHostApi } from "@/lib/auth";
+import { canManageEvent, isEventOwner, requireHostApi } from "@/lib/auth";
 import {
   createDynamicSubaccount,
   fetchSubaccountDetails,
@@ -76,9 +76,10 @@ export async function POST(request: Request) {
     if (!bundle) {
       return NextResponse.json({ error: "Event not found." }, { status: 404 });
     }
-    if (!canManageEvent(auth.session, bundle.event)) {
+    // Payout destination is owner-only: co-hosts must never redirect guest money
+    if (!isEventOwner(auth.session, bundle.event)) {
       return NextResponse.json(
-        { error: "You do not have permission to update payout settings for this event." },
+        { error: "Only the main event owner can update payout settings for this event." },
         { status: 403 }
       );
     }

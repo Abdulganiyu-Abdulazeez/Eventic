@@ -1,7 +1,57 @@
 import { NextResponse } from "next/server";
-import { canManageEvent, requireHostApi } from "@/lib/auth";
+import { canManageEvent, getCurrentSession, isEventOwner, requireHostApi } from "@/lib/auth";
 import { getTierEntitlements } from "@/lib/plan-tiers";
-import { getEventBySlug, listStoryMusic, updateEvent } from "@/lib/store";
+import {
+  getEventBySlug,
+  getPlatformSettings,
+  listHostAccounts,
+  listStoryMusic,
+  updateEvent,
+} from "@/lib/store";
+import { toPublicEventBundle } from "@/lib/security";
+import { getAllowedTracks } from "@/lib/music";
+
+const HOST_EDITABLE_FIELDS = [
+  "title",
+  "subtitle",
+  "celebrantNames",
+  "eventType",
+  "hashtag",
+  "slug",
+  "tagline",
+  "heroImageUrl",
+  "venueImageUrl",
+  "audioUrl",
+  "eventDate",
+  "eventEndTime",
+  "city",
+  "venueName",
+  "venueAddress",
+  "mapUrl",
+  "publicTransportDirections",
+  "dressCodeTitle",
+  "dressCodeNote",
+  "primaryColor",
+  "secondaryColor",
+  "colorSwatches",
+  "prayerOrQuote",
+  "bankDetails",
+  "contacts",
+  "rsvpDeadline",
+  "enableWelcomeCurtain",
+  "enableDirections",
+  "enableSchedule",
+  "enableDressCode",
+  "enableGifts",
+  "enableCustomGifts",
+  "enableCashGifts",
+  "enableOutfitBooking",
+  "enableRsvp",
+  "enableWishes",
+  "enableContacts",
+  "isPublished",
+  "schedule",
+] as const;
 
 export async function GET(
   _request: Request,
@@ -12,7 +62,14 @@ export async function GET(
   if (!bundle) {
     return NextResponse.json({ error: "Event not found." }, { status: 404 });
   }
-  return NextResponse.json({ bundle });
+  const session = await getCurrentSession();
+  if (canManageEvent(session, bundle.event)) {
+    return NextResponse.json({ bundle });
+  }
+  if (!bundle.event.isPublished) {
+    return NextResponse.json({ error: "Event not found." }, { status: 404 });
+  }
+  return NextResponse.json({ bundle: toPublicEventBundle(bundle) });
 }
 
 export async function PATCH(
@@ -38,15 +95,55 @@ export async function PATCH(
     }
 
     const rawBody = (await request.json()) as Record<string, unknown>;
-    const body = { ...rawBody };
+    const isAdmin = auth.session.role === "admin";
+    const isOwner = isEventOwner(auth.session, existing.event);
 
-    // Security: non-admin hosts cannot directly mutate planTier, guestCapacity, or ownership via PATCH
-    if (auth.session.role !== "admin") {
-      delete body.planTier;
-      delete body.guestCapacity;
-      delete body.paymentStatus;
-      delete body.hostId;
-      delete body.isDemo;
+    // Security: non-admins may only change an explicit allowlist of content fields.
+    // Plan tier, capacity, payment status, ownership, payment references and
+    // payout subaccounts can never be set through this endpoint.
+    const body: Record<string, unknown> = isAdmin ? { ...rawBody } : {};
+    if (!isAdmin) {
+      for (const key of HOST_EDITABLE_FIELDS) {
+        if (key in rawBody) body[key] = rawBody[key];
+      }
+
+      // Payout details are owner-only, and the verified subaccount is preserved:
+      // it can only be changed through /api/paystack/subaccount (which resolves the bank account).
+      if ("bankDetails" in body) {
+        if (!isOwner) {
+          return NextResponse.json(
+            { error: "Only the main event owner can change payout bank details." },
+            { status: 403 }
+          );
+        }
+        const incoming = (body.bankDetails || {}) as Record<string, unknown>;
+        body.bankDetails = {
+          bankName: String(incoming.bankName || ""),
+          bankCode: incoming.bankCode ? String(incoming.bankCode) : undefined,
+          accountName: String(incoming.accountName || ""),
+          accountNumber: String(incoming.accountNumber || ""),
+          subaccountCode: existing.event.bankDetails?.subaccountCode,
+          autoPayoutEnabled: existing.event.bankDetails?.autoPayoutEnabled,
+        };
+      }
+
+      // Publishing respects admin approval when the platform requires it
+      if (body.isPublished === true && !existing.event.isPublished) {
+        const settings = await getPlatformSettings();
+        if (settings.requireHostApproval) {
+          const hosts = await listHostAccounts();
+          const email = auth.session.email.trim().toLowerCase();
+          const approved = hosts.some(
+            (h) => h.email.trim().toLowerCase() === email && h.status === "approved"
+          );
+          if (!approved) {
+            return NextResponse.json(
+              { error: "Your host account is awaiting admin approval before this site can go live." },
+              { status: 403 }
+            );
+          }
+        }
+      }
 
       const entitlements = getTierEntitlements(existing.event.planTier);
 
@@ -65,30 +162,32 @@ export async function PATCH(
         return NextResponse.json(
           {
             error:
-              "Aso Ebi & Outfit Booking is locked on Basic. Upgrade to Popular or Grand to unlock it.",
-            upgradeRequired: "royal",
+              "Matching Outfits is a Grand plan feature. Upgrade to Grand to unlock it.",
+            upgradeRequired: "grand",
           },
           { status: 403 }
         );
       }
 
-      if (
-        !entitlements.canUploadCustomMusic &&
-        typeof body.audioUrl === "string" &&
-        body.audioUrl.trim() !== ""
-      ) {
+      // Music: hosts may only attach songs their plan unlocks (N most popular per
+      // category), and custom uploads/links need a plan that allows them.
+      if (typeof body.audioUrl === "string" && body.audioUrl.trim() !== "") {
         const nextUrl = body.audioUrl.trim();
         const library = await listStoryMusic({ includeInactive: false });
-        const allowedLimit = entitlements.maxLibrarySongs ?? 2;
         const allowedUrls = new Set(
-          library.slice(0, allowedLimit).map((t) => t.audioUrl.trim())
+          getAllowedTracks(library, existing.event.planTier).map((t) => t.audioUrl.trim())
         );
-        if (!allowedUrls.has(nextUrl)) {
+        const isLibraryTrack = library.some((t) => t.audioUrl.trim() === nextUrl);
+        const permitted = isLibraryTrack
+          ? allowedUrls.has(nextUrl)
+          : entitlements.canUploadCustomMusic;
+        if (!permitted && nextUrl !== (existing.event.audioUrl || "").trim()) {
           return NextResponse.json(
             {
-              error:
-                "Basic includes 2 starter Story Music tracks only — custom uploads and the full library require Popular or Grand.",
-              upgradeRequired: "royal",
+              error: isLibraryTrack
+                ? "That song isn't included in your plan. Upgrade to unlock more songs in each category."
+                : "Uploading your own song requires Popular or Grand.",
+              upgradeRequired: existing.event.planTier === "celebration" ? "royal" : "grand",
             },
             { status: 403 }
           );
@@ -96,7 +195,7 @@ export async function PATCH(
       }
     }
 
-    const updated = await updateEvent(slug, body);
+    const updated = await updateEvent(slug, body as Parameters<typeof updateEvent>[1]);
     return NextResponse.json({ bundle: updated });
   } catch (error) {
     const msg = error instanceof Error ? error.message : "Failed to update event.";

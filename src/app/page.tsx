@@ -71,13 +71,13 @@ export default async function HomePage() {
             </p>
 
             <h1 className="mt-4 font-display text-4xl font-semibold leading-[1.06] tracking-tight sm:text-6xl">
-              Stop chasing RSVPs, Aso Ebi transfers, and gift calls in WhatsApp groups.
+              Stop chasing RSVPs, outfit payments, and gift calls in WhatsApp groups.
             </h1>
 
             <p className="mt-5 max-w-xl text-base leading-relaxed text-[#5C3D2E] sm:text-lg">
               Give your guests one link that handles everything before the big day. They book
               their seat, pick a gift from your wishlist (or upload their own), send cash straight
-              into your bank account, and order their Aso Ebi — no app download, no login needed.
+              into your bank account, and order their matching outfits — no app download, no login needed.
             </p>
 
             <div className="mt-8 flex flex-wrap items-center gap-3">
@@ -99,7 +99,7 @@ export default async function HomePage() {
             <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-2 text-xs font-semibold text-[#6B4A38]">
               <span>One-time fee per event</span>
               <span>·</span>
-              <span>Cash &amp; Aso Ebi settle directly to your bank</span>
+              <span>Cash gifts &amp; outfit payments settle directly to your bank</span>
               <span>·</span>
               <span>Live in under 5 minutes</span>
             </div>
@@ -130,7 +130,7 @@ export default async function HomePage() {
                   <span className="font-bold text-emerald-300">No Duplicate Gifts</span>
                 </div>
                 <div className="flex items-center justify-between rounded-2xl bg-white/10 px-4 py-3">
-                  <span className="text-white/80">Cash Gifts &amp; Aso Ebi Orders</span>
+                  <span className="text-white/80">Cash Gifts &amp; Outfit Orders</span>
                   <span className="font-bold text-white">Direct to Your Bank</span>
                 </div>
               </div>
@@ -151,7 +151,7 @@ export default async function HomePage() {
             </h2>
             <p className="mt-2 text-sm text-[#5C3D2E]">
               Test booking a seat, pledging a gift, uploading a custom gift photo, and ordering
-              Aso Ebi. Both demos return you right back here when you&apos;re done.
+              matching outfits. Both demos return you right back here when you&apos;re done.
             </p>
           </div>
 
@@ -205,7 +205,7 @@ export default async function HomePage() {
               },
               {
                 icon: Shirt,
-                title: "Aso Ebi Without the Spreadsheets",
+                title: "Matching Outfits Without the Spreadsheets",
                 desc: "Display Bride's side lace, Groom's side fila caps, or squad Ankara with sizes, yards, stock limits, and deadlines. Payments and pickup notes stay organized automatically.",
               },
               {

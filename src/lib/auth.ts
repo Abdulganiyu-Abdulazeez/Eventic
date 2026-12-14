@@ -40,6 +40,8 @@ export async function getCurrentSession(): Promise<SessionUser | null> {
         };
       }
     }
+    // Supabase Auth is authoritative: never accept legacy local session cookies here.
+    return null;
   }
 
   const cookieStore = await cookies();

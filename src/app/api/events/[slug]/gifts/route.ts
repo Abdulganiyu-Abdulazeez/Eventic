@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { canManageEvent, requireHostApi } from "@/lib/auth";
-import { addWishlistGift, deleteWishlistGift, getEventBySlug } from "@/lib/store";
+import { addCatalogGifts, addWishlistGift, deleteWishlistGift, getEventBySlug } from "@/lib/store";
 
 export async function POST(
   request: Request,
@@ -22,6 +22,16 @@ export async function POST(
     }
 
     const body = await request.json();
+
+    // Bulk-add items from the Eventic gift catalog (artwork included)
+    if (Array.isArray(body.catalogIds)) {
+      const ids = (body.catalogIds as unknown[])
+        .filter((id): id is string => typeof id === "string")
+        .slice(0, 100);
+      const gifts = await addCatalogGifts(slug, ids);
+      return NextResponse.json({ gifts }, { status: 201 });
+    }
+
     if (!body.title?.trim()) {
       return NextResponse.json({ error: "Gift title is required." }, { status: 400 });
     }

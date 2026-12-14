@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { hashPassword } from "./session";
 import type {
   AdminAccountRecord,
@@ -48,9 +49,9 @@ export function createSeedDatabase(): SeedDatabaseShape {
       mapUrl: "https://maps.google.com/?q=Federal+Palace+Hotel+Victoria+Island+Lagos",
       publicTransportDirections:
         "From CMS or Lekki Phase 1, head onto Ahmadu Bello Way toward Adeola Odeku. Federal Palace Hotel sits opposite the waterfront; enter through Gate 2 and follow signs to the Balmoral Pavilion. Parking is available on site for confirmed guests.",
-      dressCodeTitle: "Colour Code & Aso Ebi",
+      dressCodeTitle: "Colour Code & Matching Outfits",
       dressCodeNote:
-        "The bride's family wears Burnt Terracotta and the groom's family wears Champagne Gold. Book your Aso Ebi fabric or cap directly below, or wear any piece in our two colours.",
+        "The bride's family wears Burnt Terracotta and the groom's family wears Champagne Gold. Book your matching outfit fabric or cap directly below, or wear any piece in our two colours.",
       primaryColor: "#AF390A",
       secondaryColor: "#C8A044",
       colorSwatches: [
@@ -75,7 +76,7 @@ export function createSeedDatabase(): SeedDatabaseShape {
           side: "Bride's Side",
           name: "Chidinma Okafor",
           phone: "+234 803 451 2290",
-          role: "Aso Ebi & Fabric Pickup",
+          role: "Outfits & Fabric Pickup",
         },
         {
           side: "Bride's Side",
@@ -93,7 +94,7 @@ export function createSeedDatabase(): SeedDatabaseShape {
           side: "Groom's Side",
           name: "Aunty Folake Adeyemi",
           phone: "+234 802 618 9034",
-          role: "Groom's Aso Ebi",
+          role: "Groom's Outfits",
         },
       ],
       rsvpDeadline: "2027-02-05",
@@ -709,9 +710,11 @@ export function createSeedDatabase(): SeedDatabaseShape {
       fullName: "Abdulganiyu Abdulazeez",
       email: "abdulganiyuabdulazeez20@gmail.com",
       phone: "+234 800 383 6842",
-      passwordHash: process.env.DEFAULT_ADMIN_PASSWORD
-        ? hashPassword(process.env.DEFAULT_ADMIN_PASSWORD)
-        : "b24a32d877246ac7b6df5e0d18c6aba3:dd04397b013b2e53de8eb9740f6e5388ec529903a56d6cda7b023de7c11ace59c05d5fdfb209837105bcac3212a84a883872d61d018b5bf68ba679ec745a5a6d",
+      // Local dev only. Set DEFAULT_ADMIN_PASSWORD in .env.local to sign in as this admin;
+      // without it the account has an unusable random password.
+      passwordHash: hashPassword(
+        process.env.DEFAULT_ADMIN_PASSWORD || randomBytes(32).toString("hex")
+      ),
       authProvider: "email",
       emailVerified: true,
       role: "admin",

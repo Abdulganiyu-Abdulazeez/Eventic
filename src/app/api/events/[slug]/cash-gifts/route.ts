@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { verifyAndFulfillPayment } from "@/lib/payment-recovery";
 import { createCashGift } from "@/lib/store";
 
 export async function POST(
@@ -23,17 +24,26 @@ export async function POST(
       );
     }
 
+    // Paid records are only ever created by server-side Paystack verification.
+    if (typeof body.paystackReference === "string" && body.paystackReference.trim()) {
+      const result = await verifyAndFulfillPayment(body.paystackReference.trim(), {
+        fallbackKind: "cash_gift",
+        fallbackPayload: body,
+        fallbackEventSlug: slug,
+      });
+      return NextResponse.json(result, { status: result.verified ? 201 : 202 });
+    }
+
     const cashGift = await createCashGift(slug, {
       guestName: body.guestName,
       guestEmail: body.guestEmail || "guest@eventic.app",
       guestPhone: body.guestPhone,
       amountNgn: Number(body.amountNgn),
-      giftMode: body.giftMode === "instant_pay" ? "instant_pay" : "pledge",
+      giftMode: "pledge",
       promisedDate: body.promisedDate,
       isAnonymous: Boolean(body.isAnonymous),
       message: body.message,
-      paymentStatus: body.paymentStatus,
-      paystackReference: body.paystackReference,
+      paymentStatus: "pledged",
     });
 
     if (!cashGift) {

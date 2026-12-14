@@ -1,25 +1,9 @@
 import { NextResponse } from "next/server";
+import { getPublicOrigin, isSupabaseAuthMode, safeRelativePath } from "@/lib/security";
 import type { EmailOtpType } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
 import { verifyEmailUserCode } from "@/lib/store";
 import { SESSION_COOKIE_NAME, signSessionToken } from "@/lib/session";
-
-function getPublicOrigin(request: Request): string {
-  const url = new URL(request.url);
-  const forwardedHost = request.headers.get("x-forwarded-host");
-  const forwardedProto = request.headers.get("x-forwarded-proto") || "https";
-  if (forwardedHost && !forwardedHost.includes("localhost")) {
-    return `${forwardedProto}://${forwardedHost}`;
-  }
-  if (!url.origin.includes("localhost")) {
-    return url.origin;
-  }
-  const envUrl = process.env.NEXT_PUBLIC_APP_URL?.trim();
-  if (envUrl && process.env.NODE_ENV === "production" && !envUrl.includes("localhost")) {
-    return envUrl.replace(/\/+$/, "");
-  }
-  return url.origin;
-}
 
 /**
  * Handles:
@@ -37,8 +21,7 @@ export async function GET(request: Request) {
   const localEmail = searchParams.get("email");
   const oauthError = searchParams.get("error");
   const oauthErrorDesc = searchParams.get("error_description");
-  const next = searchParams.get("next") || "/dashboard";
-  const safeNext = next.startsWith("/") ? next : "/dashboard";
+  const safeNext = safeRelativePath(searchParams.get("next"), "/dashboard");
 
   if (oauthError) {
     const loginUrl = new URL("/login", origin);
@@ -48,7 +31,7 @@ export async function GET(request: Request) {
   }
 
   // Local dev mode email verification link (no OTP required)
-  if (localToken && localEmail) {
+  if (localToken && localEmail && !isSupabaseAuthMode()) {
     const session = await verifyEmailUserCode(localEmail, localToken);
     if (session) {
       const token = signSessionToken(session);

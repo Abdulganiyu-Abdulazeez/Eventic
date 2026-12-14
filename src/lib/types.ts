@@ -71,6 +71,8 @@ export interface ScheduleItem {
   title: string;
   description: string;
   sortOrder: number;
+  /** Hidden items stay in the dashboard but are not shown to guests */
+  isHidden?: boolean;
 }
 
 export interface GiftItem {
@@ -330,6 +332,8 @@ export interface StoryMusicTrack {
   moodTags: string[];
   audioUrl: string;
   durationLabel?: string | null;
+  /** 1 = most popular in its category; lower numbers are unlocked first on smaller plans */
+  popularityRank?: number | null;
   isActive: boolean;
   createdByEmail?: string | null;
   createdAt: string;
@@ -400,7 +404,7 @@ export function getPricingPlans(settings?: PlatformSettings): PricingPlan[] {
         "Gift wishlist plus guest off-list photo uploads",
         "Instant cash gifts & date pledges straight to your bank",
         "Order of events, dress code & auto Google Maps directions",
-        "2 starter Story Music tracks included (1 host user)",
+        "1 song per music category (1 host user)",
       ],
     },
     {
@@ -411,9 +415,8 @@ export function getPricingPlans(settings?: PlatformSettings): PricingPlan[] {
       badge: "Most Chosen",
       features: [
         "Everything in Basic + up to 1,000 guest seats",
-        "Built-in Aso Ebi & outfit booking store with size tracking",
         "Welcome Curtain splash screen & two-colour event theme",
-        "Full Story Music library + upload your own song",
+        "3 songs per music category + upload your own song",
         "1 host user (upgrade to Grand anytime for CSV & team access)",
       ],
     },
@@ -423,7 +426,9 @@ export function getPricingPlans(settings?: PlatformSettings): PricingPlan[] {
       priceNgn: settings?.grandPriceNgn ?? 50000,
       summary: "Everything unlocked — motion graphics, sleek cursor effects, team access & unlimited guests.",
       features: [
-        "Everything in Popular + up to 5,000 / unlimited guest seats",
+        "Everything in Popular + up to 5,000 guest seats",
+        "Matching Outfits store: guests book & pay for event outfits",
+        "Every song in the music library",
         "Motion graphics & sleek event-matched cursor effects",
         "RSVP guest list CSV export for gate check-in",
         "Multi-coordinator dashboard access for family & planners",

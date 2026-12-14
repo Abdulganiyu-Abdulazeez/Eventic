@@ -143,6 +143,8 @@ export function PublicEventSite({
     tierEntitlements.canUseWelcomeCurtain && bundle.event.enableWelcomeCurtain
   );
   const [drawerOpen, setDrawerOpen] = useState(false);
+  // Gifts section tabs: the wishlist is the default; "#cash-gift" links open the cash tab directly
+  const [giftPanel, setGiftPanel] = useState<"wishlist" | "cash">("wishlist");
   const [toast, setToast] = useState<string | null>(null);
 
   // Optional background audio player
@@ -151,7 +153,7 @@ export function PublicEventSite({
   const [audioMuted, setAudioMuted] = useState(false);
 
   const [openScheduleId, setOpenScheduleId] = useState<string | null>(
-    bundle.schedule[0]?.id ?? null
+    bundle.schedule.find((s) => !s.isHidden)?.id ?? null
   );
 
   // Gift registry controls
@@ -774,6 +776,26 @@ export function PublicEventSite({
   const showRsvp = bundle.event.enableRsvp !== false;
   const showWishes = bundle.event.enableWishes !== false;
   const showContacts = bundle.event.enableContacts !== false;
+  const activeGiftPanel: "wishlist" | "cash" =
+    !showGifts ? "cash" : !showCash ? "wishlist" : giftPanel;
+
+  useEffect(() => {
+    function syncFromHash() {
+      if (window.location.hash === "#cash-gift") openGiftPanel("cash");
+    }
+    syncFromHash();
+    window.addEventListener("hashchange", syncFromHash);
+    return () => window.removeEventListener("hashchange", syncFromHash);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  function openGiftPanel(panel: "wishlist" | "cash") {
+    setGiftPanel(panel);
+    setDrawerOpen(false);
+    requestAnimationFrame(() => {
+      document.getElementById("gifts")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+  }
 
   const navLinks: Array<[string, string]> = [
     ["#when", showDirections ? "When & Directions" : "When & Where"],
@@ -783,25 +805,15 @@ export function PublicEventSite({
           [
             "#attire",
             showDressCode && showOutfits
-              ? "Attire & Aso Ebi"
+              ? "Attire & Outfits"
               : showOutfits
-              ? "Aso Ebi"
+              ? "Matching Outfits"
               : "Dress Code",
           ],
         ] as Array<[string, string]>)
       : []),
-    ...(showGiftsSection
-      ? ([
-          [
-            "#gifts",
-            showGifts && showCash
-              ? "Gifts & Cash"
-              : showCash
-              ? "Cash Gifts"
-              : "Wishlist",
-          ],
-        ] as Array<[string, string]>)
-      : []),
+    ...(showGifts ? ([["#gifts", "Gift Wishlist"]] as Array<[string, string]>) : []),
+    ...(showCash ? ([["#cash-gift", "Cash Gift"]] as Array<[string, string]>) : []),
     ...(showContacts && groupedContacts.length > 0
       ? ([["#contacts", "Contacts"]] as Array<[string, string]>)
       : []),
@@ -936,6 +948,12 @@ export function PublicEventSite({
               <a
                 key={href}
                 href={href}
+                onClick={(e) => {
+                  if (href === "#cash-gift" || href === "#gifts") {
+                    e.preventDefault();
+                    openGiftPanel(href === "#cash-gift" ? "cash" : "wishlist");
+                  }
+                }}
                 className="rounded-full px-3.5 py-1.5 transition hover:bg-black/5"
               >
                 {label}
@@ -958,15 +976,15 @@ export function PublicEventSite({
             )}
             {showGiftsSection && (
               <a
-                href="#gifts"
+                href={showGifts ? "#gifts" : "#cash-gift"}
+                onClick={(e) => {
+                  e.preventDefault();
+                  openGiftPanel(showGifts ? "wishlist" : "cash");
+                }}
                 className="hidden rounded-full border bg-white/90 px-4 py-2 text-xs font-bold transition hover:bg-white md:inline-flex"
                 style={{ borderColor: palette.accent, color: palette.accent }}
               >
-                {showGifts && showCash
-                  ? "Gifts & Cash"
-                  : showCash
-                  ? "Send Cash"
-                  : "Wishlist"}
+                {showGifts ? "Gifts" : "Send Cash"}
               </a>
             )}
             <button
@@ -1008,7 +1026,14 @@ export function PublicEventSite({
                   <a
                     key={href}
                     href={href}
-                    onClick={() => setDrawerOpen(false)}
+                    onClick={(e) => {
+                      if (href === "#cash-gift" || href === "#gifts") {
+                        e.preventDefault();
+                        openGiftPanel(href === "#cash-gift" ? "cash" : "wishlist");
+                      } else {
+                        setDrawerOpen(false);
+                      }
+                    }}
                     className="flex items-center justify-between border-b border-black/10 pb-3 font-display text-lg font-medium"
                   >
                     <span>{label}</span>
@@ -1272,7 +1297,7 @@ export function PublicEventSite({
           </div>
 
           <div className="mt-8 space-y-3">
-            {bundle.schedule.map((item) => {
+            {bundle.schedule.filter((item) => !item.isHidden).map((item) => {
               const isOpen = openScheduleId === item.id;
               return (
                 <div
@@ -1321,7 +1346,7 @@ export function PublicEventSite({
       </section>
       )}
 
-      {/* ================= DRESS CODE & ASO EBI ================= */}
+      {/* ================= DRESS CODE & MATCHING OUTFITS ================= */}
       {showAttireSection && (
       <section id="attire" className="px-4 py-14">
         <div
@@ -1329,45 +1354,44 @@ export function PublicEventSite({
           style={{ borderColor: palette.border }}
         >
           {showDressCode && (
-          <div className="flex flex-wrap items-end justify-between gap-6">
-            <div className="max-w-2xl">
+          <div className="flex flex-col items-center text-center">
+            <p
+              className="text-xs font-bold uppercase tracking-[0.24em]"
+              style={{ color: palette.accent }}
+            >
+              {showOutfits ? "Attire & Matching Outfits" : "Dress Code"}
+            </p>
+            <h2 className="mt-2 font-display text-3xl font-semibold sm:text-4xl">
+              {bundle.event.dressCodeTitle}
+            </h2>
+            {bundle.event.dressCodeNote && (
               <p
-                className="text-xs font-bold uppercase tracking-[0.24em]"
-                style={{ color: palette.accent }}
+                className="mx-auto mt-3 max-w-2xl text-sm leading-relaxed"
+                style={{ color: palette.muted }}
               >
-                Attire &amp; Aso Ebi
-              </p>
-              <h2 className="mt-2 font-display text-3xl font-semibold sm:text-4xl">
-                {bundle.event.dressCodeTitle}
-              </h2>
-              <p className="mt-3 text-sm leading-relaxed" style={{ color: palette.muted }}>
                 {bundle.event.dressCodeNote}
               </p>
-            </div>
+            )}
 
-            <div className="flex flex-wrap gap-3">
+            {/* Event colours: centred, large swatches */}
+            <div className="mt-10 flex flex-wrap items-start justify-center gap-8 sm:gap-14">
               {bundle.event.colorSwatches.map((sw) => (
                 <div
                   key={`${sw.label}-${sw.hex}`}
-                  className="flex items-center gap-3 rounded-2xl border px-4 py-2.5"
-                  style={{
-                    backgroundColor: palette.bg,
-                    borderColor: palette.border,
-                  }}
+                  className="flex w-36 flex-col items-center text-center sm:w-44"
                 >
                   <span
-                    className="h-8 w-8 rounded-full border-2 border-white shadow-xs"
+                    className="h-28 w-28 rounded-full border-4 border-white shadow-lg ring-1 ring-black/5 sm:h-36 sm:w-36"
                     style={{ backgroundColor: sw.hex }}
+                    aria-hidden="true"
                   />
-                  <div>
-                    <p
-                      className="text-[10px] font-bold uppercase tracking-wider"
-                      style={{ color: palette.muted }}
-                    >
-                      {sw.label}
-                    </p>
-                    <p className="text-xs font-bold">{sw.colorName}</p>
-                  </div>
+                  <p
+                    className="mt-4 text-[11px] font-bold uppercase tracking-wider"
+                    style={{ color: palette.muted }}
+                  >
+                    {sw.label}
+                  </p>
+                  <p className="mt-1 font-display text-lg font-semibold">{sw.colorName}</p>
                 </div>
               ))}
             </div>
@@ -1379,7 +1403,7 @@ export function PublicEventSite({
               <div className="flex items-center gap-2">
                 <Shirt className="h-5 w-5" style={{ color: palette.accent }} />
                 <h3 className="font-display text-2xl font-semibold">
-                  Book Your Event Outfit
+                  Book Your Matching Outfit
                 </h3>
               </div>
 
@@ -1464,7 +1488,7 @@ export function PublicEventSite({
 
       {/* ================= GIFT REGISTRY + OFF-LIST + CASH ================= */}
       {showGiftsSection && (
-      <section id="gifts" className="px-4 py-14">
+      <section id="gifts" className="scroll-mt-20 px-4 py-14">
         <div className="mx-auto max-w-6xl">
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
@@ -1475,7 +1499,7 @@ export function PublicEventSite({
                 {showGifts && showCash ? "Gifts & Cash" : showCash ? "Cash Gifts" : "Wishlist"}
               </p>
               <h2 className="mt-2 font-display text-3xl font-semibold sm:text-4xl">
-                {showGifts
+                {activeGiftPanel === "wishlist"
                   ? `Gift Registry for ${bundle.event.celebrantNames}`
                   : `Send a Cash Gift to ${bundle.event.celebrantNames}`}
               </h2>
@@ -1488,7 +1512,7 @@ export function PublicEventSite({
               </p>
             </div>
 
-            {showGifts && bundle.event.enableCustomGifts && (
+            {activeGiftPanel === "wishlist" && bundle.event.enableCustomGifts && (
               <button
                 type="button"
                 onClick={() => setCustomModalOpen(true)}
@@ -1501,10 +1525,47 @@ export function PublicEventSite({
             )}
           </div>
 
+          {/* Gift Item / Cash Gift tabs (Gift Item is the default) */}
+          <span id="cash-gift" className="block scroll-mt-24" aria-hidden="true" />
+          {showGifts && showCash && (
+            <div
+              role="tablist"
+              aria-label="Gift options"
+              className="mt-8 inline-flex rounded-full border bg-white p-1 shadow-xs"
+              style={{ borderColor: palette.border }}
+            >
+              {(
+                [
+                  ["wishlist", "Gift Items"],
+                  ["cash", "Cash Gift"],
+                ] as const
+              ).map(([id, label]) => {
+                const active = activeGiftPanel === id;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => setGiftPanel(id)}
+                    className="rounded-full px-5 py-2 text-sm font-bold transition"
+                    style={
+                      active
+                        ? { backgroundColor: palette.accent, color: palette.accentOnText }
+                        : { color: palette.muted }
+                    }
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
           <div className="mt-8 grid gap-8 lg:grid-cols-12">
             {/* Wishlist Grid */}
-            {showGifts && (
-            <div className={showCash ? "space-y-5 lg:col-span-8" : "space-y-5 lg:col-span-12"}>
+            {activeGiftPanel === "wishlist" && (
+            <div className="space-y-5 lg:col-span-12">
               <div
                 className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border bg-white px-4 py-3"
                 style={{ borderColor: palette.border }}
@@ -1526,7 +1587,7 @@ export function PublicEventSite({
                 </select>
               </div>
 
-              <div className="grid gap-5 sm:grid-cols-2">
+              <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
                 {sortedGifts.map((gift) => {
                   const isTaken = gift.quantityPledged >= gift.quantityNeeded;
                   return (
@@ -1618,11 +1679,11 @@ export function PublicEventSite({
             </div>
             )}
 
-            {/* Side Cash Gift Panel */}
-            {showCash && (
-              <div className={showGifts ? "lg:col-span-4" : "mx-auto w-full max-w-xl lg:col-span-12"}>
+            {/* Cash Gift Panel */}
+            {activeGiftPanel === "cash" && (
+              <div className="mx-auto w-full max-w-xl lg:col-span-12">
                 <div
-                  className="sticky top-24 rounded-[2rem] border bg-white p-6 shadow-sm"
+                  className="rounded-[2rem] border bg-white p-6 shadow-sm"
                   style={{ borderColor: palette.border }}
                 >
                   <div className="flex items-center gap-2.5">

@@ -112,6 +112,7 @@ export async function POST(request: Request) {
         hashtag: body.hashtag,
         planTier: plan.id,
         discountCode: cleanCode,
+        weddingMusicStyle: body.weddingMusicStyle,
       },
     }).catch(() => {});
 
@@ -135,6 +136,12 @@ export async function POST(request: Request) {
       hostEmail: auth.session.email,
       hostPhone: body.hostPhone ? String(body.hostPhone) : undefined,
       paystackReference: reference,
+      weddingMusicStyle:
+        body.weddingMusicStyle === "muslim" ||
+        body.weddingMusicStyle === "christian" ||
+        body.weddingMusicStyle === "general"
+          ? body.weddingMusicStyle
+          : undefined,
       discountCode: cleanCode,
       discountAmountNgn: evalResult.discountAmountNgn,
     });

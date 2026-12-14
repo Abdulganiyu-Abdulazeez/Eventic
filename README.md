@@ -45,12 +45,10 @@ Open `http://localhost:3000`. Without `.env.local`, Eventic runs locally with a 
    - `NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY`
    - `PAYSTACK_SECRET_KEY`
    - `NEXT_PUBLIC_APP_URL` (`http://localhost:3000` locally or `https://useeventic.vercel.app` in production)
-   - `SUPABASE_SECRET_KEY` *(optional server admin key)* & `SESSION_SECRET` *(local dev signed cookie secret)*
-2. Apply all four Supabase SQL migrations in order:
-   - `supabase/migrations/20261206000001_initial_eventic_schema.sql`
-   - `supabase/migrations/20261206000002_admin_hosts_and_colors.sql`
-   - `supabase/migrations/20261209000003_auth_subaccounts_and_pricing.sql`
-   - `supabase/migrations/20261210000004_payment_ledger_and_host_sync.sql`
+   - `SUPABASE_SECRET_KEY` **(required in production)**: server-only service key. Payment fulfilment, webhooks, uploads and guest records depend on it, and migration 10 blocks these writes without it.
+   - `SESSION_SECRET` (a long random string): signs local-mode session cookies. It's required if you ever run without Supabase in production.
+2. Apply every SQL migration in `supabase/migrations/` in filename order (currently `…000001` through `…000012`).
+   Set `SUPABASE_SECRET_KEY` and redeploy **before** applying `20261214000010_security_hardening.sql`.
 3. In **Supabase Dashboard → Authentication**:
    - **URL Configuration**: Set Site URL to `https://useeventic.vercel.app` and allowlist `https://useeventic.vercel.app/auth/callback`, `https://useeventic.vercel.app/**`, and `http://localhost:3000/auth/callback`.
    - **Email Templates → Reset Password**: Include `{{ .Token }}` so users receive their 6-digit password reset OTP.

@@ -15,6 +15,7 @@ import {
   sbAddOutfitItem,
   sbAddRsvp,
   sbAddWishlistGift,
+  sbAddWishlistGiftsBatch,
   sbCreateCashGift,
   sbCreateDiscountCode,
   sbCreateEvent,
@@ -83,8 +84,15 @@ import type {
   UserAccount,
 } from "./types";
 import { normalizeDiscountCode } from "./discounts";
+import { pickDefaultTrack, type WeddingMusicStyle } from "./music";
+import {
+  getCatalogImageUrl,
+  getCatalogItem,
+  getDefaultGiftsForEventType,
+} from "./gift-catalog";
+import { isSafeSlug } from "./security";
 import { buildAutoGoogleMapsDirectionsUrl } from "./maps";
-import { getGuestCapacityForTier, isValidUpgradeTarget } from "./plan-tiers";
+import { getGuestCapacityForTier, getTierEntitlements, isValidUpgradeTarget } from "./plan-tiers";
 
 const LOCAL_DB_PATH = path.join(process.cwd(), ".eventic-local-db.json");
 
@@ -643,8 +651,13 @@ export async function listEvents(): Promise<FullEventBundle[]> {
 export async function getEventBySlug(
   slug: string
 ): Promise<FullEventBundle | null> {
-  const clean = decodeURIComponent(slug).replace(/^#+/, "").trim();
-  if (!clean) return null;
+  let clean = "";
+  try {
+    clean = decodeURIComponent(slug).replace(/^#+/, "").trim();
+  } catch {
+    return null;
+  }
+  if (!clean || !isSafeSlug(clean)) return null;
   if (isSupabaseDatabaseConfigured()) {
     const remote = await sbGetEventBySlug(clean);
     if (remote) return remote;
@@ -700,6 +713,8 @@ export async function createEvent(input: {
   paystackReference?: string;
   discountCode?: string;
   discountAmountNgn?: number;
+  /** Wedding music preference used to pick the default song */
+  weddingMusicStyle?: WeddingMusicStyle;
 }): Promise<FullEventBundle> {
   // Check idempotency by Paystack reference first
   if (input.paystackReference) {
@@ -708,6 +723,18 @@ export async function createEvent(input: {
   }
 
   const settings = await getPlatformSettings();
+
+  // Play the most popular song this plan unlocks for this kind of event by default
+  const musicLibrary = await listStoryMusic({ includeInactive: false }).catch(
+    () => [] as StoryMusicTrack[]
+  );
+  const defaultTrack = pickDefaultTrack(
+    musicLibrary,
+    input.planTier,
+    input.eventType,
+    input.weddingMusicStyle
+  );
+
   let candidateSlug = input.slug
     ? slugifyEvent(input.slug)
     : slugifyHashtag(input.hashtag, input.title);
@@ -833,11 +860,12 @@ export async function createEvent(input: {
     enableGifts: true,
     enableCustomGifts: true,
     enableCashGifts: true,
-    enableOutfitBooking: input.planTier !== "celebration",
+    enableOutfitBooking: input.planTier === "grand",
     enableRsvp: true,
     enableWishes: true,
     enableContacts: true,
     planTier: input.planTier,
+    audioUrl: defaultTrack?.audioUrl,
     paymentStatus: "paid" as const,
     paystackReference: input.paystackReference,
     discountCode: input.discountCode,
@@ -857,6 +885,14 @@ export async function createEvent(input: {
     });
     if (!remote) {
       throw new Error("Could not create event in Supabase database.");
+    }
+    // Pre-fill the wishlist with recommended gifts for this event type (only on first creation)
+    if (remote.gifts.length === 0) {
+      const defaults = await addCatalogGifts(
+        remote.event.slug,
+        getDefaultGiftsForEventType(input.eventType).map((g) => g.id)
+      ).catch(() => []);
+      return { ...remote, gifts: defaults };
     }
     return remote;
   }
@@ -909,7 +945,20 @@ export async function createEvent(input: {
       description: s.description,
       sortOrder: idx + 1,
     })),
-    gifts: [],
+    gifts: getDefaultGiftsForEventType(input.eventType).map((g, idx) => ({
+      id: makeId("gift"),
+      eventId,
+      title: g.title,
+      description: g.description,
+      category: g.category,
+      estimatedPriceNgn: g.estimatedPriceNgn,
+      imageUrl: getCatalogImageUrl(g),
+      quantityNeeded: 1,
+      quantityPledged: 0,
+      isCustomGuestGift: false,
+      sortOrder: idx + 1,
+      createdAt: new Date().toISOString(),
+    })),
     pledges: [],
     cashGifts: [],
     outfits: [],
@@ -1120,6 +1169,59 @@ export async function addWishlistGift(
   bundle.gifts.push(item);
   await writeLocalDb(db);
   return item;
+}
+
+/**
+ * Adds gifts from the Eventic catalog (with built-in artwork) to an event's wishlist.
+ * Items whose title already exists on the wishlist are skipped.
+ */
+export async function addCatalogGifts(
+  slug: string,
+  catalogIds: string[]
+): Promise<GiftItem[]> {
+  const bundle = await getEventBySlug(slug);
+  if (!bundle) return [];
+  const existingTitles = new Set(bundle.gifts.map((g) => g.title.trim().toLowerCase()));
+  const items = Array.from(new Set(catalogIds))
+    .map((id) => getCatalogItem(id))
+    .filter((g): g is NonNullable<typeof g> => Boolean(g))
+    .filter((g) => !existingTitles.has(g.title.toLowerCase()))
+    .map((g) => ({
+      title: g.title,
+      description: g.description,
+      category: g.category,
+      estimatedPriceNgn: g.estimatedPriceNgn,
+      imageUrl: getCatalogImageUrl(g),
+    }));
+  if (items.length === 0) return [];
+
+  if (isSupabaseDatabaseConfigured()) {
+    const remote = await sbAddWishlistGiftsBatch(bundle.event.slug, items);
+    if (remote) return remote;
+  }
+
+  const db = await readLocalDb();
+  const local = db.events.find(
+    (b) => b.event.slug.toLowerCase() === bundle.event.slug.toLowerCase()
+  );
+  if (!local) return [];
+  const added: GiftItem[] = items.map((item, idx) => ({
+    id: makeId("gift"),
+    eventId: local.event.id,
+    title: item.title,
+    description: item.description,
+    category: item.category,
+    estimatedPriceNgn: item.estimatedPriceNgn,
+    imageUrl: item.imageUrl,
+    quantityNeeded: 1,
+    quantityPledged: 0,
+    isCustomGuestGift: false,
+    sortOrder: local.gifts.length + idx + 1,
+    createdAt: new Date().toISOString(),
+  }));
+  local.gifts.push(...added);
+  await writeLocalDb(db);
+  return added;
 }
 
 export async function deleteWishlistGift(
@@ -1852,6 +1954,7 @@ export async function createStoryMusicTrack(input: {
   moodTags?: string[];
   audioUrl: string;
   durationLabel?: string | null;
+  popularityRank?: number | null;
   isActive?: boolean;
   createdByEmail?: string | null;
 }): Promise<StoryMusicTrack> {
@@ -1897,6 +2000,7 @@ export async function updateStoryMusicTrack(
     moodTags: string[];
     audioUrl: string;
     durationLabel: string | null;
+    popularityRank: number | null;
     isActive: boolean;
   }>
 ): Promise<StoryMusicTrack | null> {
@@ -1912,6 +2016,7 @@ export async function updateStoryMusicTrack(
   if (patch.moodTags !== undefined) item.moodTags = patch.moodTags;
   if (patch.audioUrl !== undefined) item.audioUrl = patch.audioUrl.trim();
   if (patch.durationLabel !== undefined) item.durationLabel = patch.durationLabel;
+  if (patch.popularityRank !== undefined) item.popularityRank = patch.popularityRank;
   if (patch.isActive !== undefined) item.isActive = patch.isActive;
   item.updatedAt = new Date().toISOString();
   await writeLocalDb(db);
@@ -1984,12 +2089,16 @@ export async function upgradeEventPlan(
     getGuestCapacityForTier(targetTier)
   );
 
-  // Unlock Aso Ebi automatically when stepping up from Basic so hosts can use it immediately
+  // Switch on every section the new plan unlocks so it takes effect immediately
+  // on both the dashboard and the guest site (hosts can still turn them off).
+  const before = getTierEntitlements(existing.event.planTier);
+  const after = getTierEntitlements(targetTier);
   const patch: Partial<EventRecord> = {
     planTier: targetTier,
     guestCapacity: nextCapacity,
-    ...(existing.event.planTier === "celebration"
-      ? { enableOutfitBooking: true }
+    ...(!before.canUseAsoEbi && after.canUseAsoEbi ? { enableOutfitBooking: true } : {}),
+    ...(!before.canUseWelcomeCurtain && after.canUseWelcomeCurtain
+      ? { enableWelcomeCurtain: true }
       : {}),
   };
 

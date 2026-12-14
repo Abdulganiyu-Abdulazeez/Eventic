@@ -7,8 +7,8 @@ export interface TierEntitlements {
   canUseAsoEbi: boolean;
   canUseWelcomeCurtain: boolean;
   canUploadCustomMusic: boolean;
-  /** null = unlimited curated Story Music library tracks; number = max allowed tracks */
-  maxLibrarySongs: number | null;
+  /** Songs unlocked per music category (most popular first); null = every song */
+  songsPerCategory: number | null;
   canExportRsvpCsv: boolean;
   canInviteCoordinators: boolean;
   /** null = unlimited dashboard users/coordinators; 1 = event owner only */
@@ -47,7 +47,7 @@ export function getTierEntitlements(planTier: PlanTier): TierEntitlements {
       canUseAsoEbi: true,
       canUseWelcomeCurtain: true,
       canUploadCustomMusic: true,
-      maxLibrarySongs: null,
+      songsPerCategory: null,
       canExportRsvpCsv: true,
       canInviteCoordinators: true,
       maxDashboardUsers: null,
@@ -60,10 +60,10 @@ export function getTierEntitlements(planTier: PlanTier): TierEntitlements {
       tier: "royal",
       label: "Popular",
       guestCapacity: 1000,
-      canUseAsoEbi: true,
+      canUseAsoEbi: false,
       canUseWelcomeCurtain: true,
       canUploadCustomMusic: true,
-      maxLibrarySongs: null,
+      songsPerCategory: 3,
       canExportRsvpCsv: false,
       canInviteCoordinators: false,
       maxDashboardUsers: 1,
@@ -78,7 +78,7 @@ export function getTierEntitlements(planTier: PlanTier): TierEntitlements {
     canUseAsoEbi: false,
     canUseWelcomeCurtain: false,
     canUploadCustomMusic: false,
-    maxLibrarySongs: 2,
+    songsPerCategory: 1,
     canExportRsvpCsv: false,
     canInviteCoordinators: false,
     maxDashboardUsers: 1,
@@ -128,12 +128,11 @@ export function getUpgradeOptions(
       currentPriceNgn: currentPrice,
       targetFullPriceNgn: royalPrice,
       upgradeDifferenceNgn: Math.max(0, royalPrice - currentPrice),
-      summary: "Unlock Aso Ebi store, Welcome Curtain, full music library, custom song uploads, and 1,000 seats.",
+      summary: "Unlock the Welcome Curtain, 3 songs per music category, custom song uploads, and 1,000 seats.",
       highlights: [
         "Up to 1,000 guest seats",
-        "Aso Ebi & outfit booking store with size tracking",
         "Welcome Curtain splash screen",
-        "Full Story Music library + upload your own song",
+        "3 songs per music category + upload your own song",
       ],
     });
   }
@@ -146,14 +145,16 @@ export function getUpgradeOptions(
       currentPriceNgn: currentPrice,
       targetFullPriceNgn: grandPrice,
       upgradeDifferenceNgn: Math.max(0, grandPrice - currentPrice),
-      summary: "Unlock everything — motion graphics, sleek cursor effects, RSVP CSV export, and multi-coordinator access.",
+      summary: "Unlock everything: Matching Outfits booking, the full music library, motion graphics, RSVP CSV export and co-host access.",
       highlights: [
-        "Up to 5,000 / unlimited guest seats",
+        "Up to 5,000 guest seats",
+        "Matching Outfits store: guests book & pay for event outfits",
+        "Every song in the music library",
         "Motion graphics & sleek event cursor effects",
         "RSVP CSV guest list export",
         "Invite family & planners as dashboard co-hosts",
         ...(currentTier === "celebration"
-          ? ["Plus Aso Ebi store, Welcome Curtain & full custom music"]
+          ? ["Plus the Welcome Curtain & custom song uploads"]
           : []),
       ],
     });

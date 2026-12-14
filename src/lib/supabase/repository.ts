@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import { createServiceClient } from "@/lib/supabase/admin";
 import { createClient as createCookieServerClient } from "@/lib/supabase/server";
 import { normalizeHex } from "@/lib/theme-engine";
+import { isSafeSlug } from "@/lib/security";
 
 async function getDbClient() {
   if (process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY) {
@@ -111,6 +112,7 @@ function mapSchedule(r: Row): ScheduleItem {
     title: String(r.title),
     description: String(r.description || ""),
     sortOrder: Number(r.sort_order) || 0,
+    isHidden: r.is_hidden === true,
   };
 }
 
@@ -519,7 +521,8 @@ export async function sbGetEventBySlug(
   const sb = await getDbClient();
   if (!sb) return null;
   const clean = decodeURIComponent(slug).replace(/^#/, "").trim();
-  if (!clean) return null;
+  // Only [A-Za-z0-9-] may reach the PostgREST .or() filter (no wildcards, commas or dots)
+  if (!clean || !isSafeSlug(clean)) return null;
   const { data, error } = await sb
     .from("events")
     .select("*")
@@ -567,6 +570,7 @@ export async function sbCreateEvent(input: {
   tagline: string;
   heroImageUrl?: string;
   venueImageUrl?: string;
+  audioUrl?: string;
   eventDate: string;
   eventEndTime?: string;
   city: string;
@@ -620,6 +624,7 @@ export async function sbCreateEvent(input: {
       tagline: input.tagline,
       hero_image_url: input.heroImageUrl || null,
       venue_image_url: input.venueImageUrl || null,
+      audio_url: input.audioUrl || null,
       event_date: input.eventDate,
       event_end_time: input.eventEndTime || null,
       city: input.city,
@@ -640,7 +645,7 @@ export async function sbCreateEvent(input: {
       enable_welcome_curtain: input.enableWelcomeCurtain,
       enable_custom_gifts: true,
       enable_cash_gifts: true,
-      enable_outfit_booking: input.enableOutfitBooking ?? input.planTier !== "celebration",
+      enable_outfit_booking: input.enableOutfitBooking ?? input.planTier === "grand",
       plan_tier: input.planTier,
       payment_status: "paid",
       paystack_reference: input.paystackReference || null,
@@ -717,6 +722,10 @@ export async function sbUpdateEvent(
   if (patch.heroImageUrl !== undefined) payload.hero_image_url = patch.heroImageUrl;
   if (patch.venueImageUrl !== undefined) payload.venue_image_url = patch.venueImageUrl;
   if (patch.audioUrl !== undefined) payload.audio_url = patch.audioUrl;
+  if (patch.eventDate !== undefined && patch.eventDate) payload.event_date = patch.eventDate;
+  if (patch.eventEndTime !== undefined) payload.event_end_time = patch.eventEndTime || null;
+  if (patch.rsvpDeadline !== undefined) payload.rsvp_deadline = patch.rsvpDeadline || null;
+  if (patch.dressCodeTitle !== undefined) payload.dress_code_title = patch.dressCodeTitle;
   if (patch.venueName !== undefined) payload.venue_name = patch.venueName;
   if (patch.venueAddress !== undefined) payload.venue_address = patch.venueAddress;
   if (patch.city !== undefined) payload.city = patch.city;
@@ -765,6 +774,7 @@ export async function sbUpdateEvent(
           title: item.title,
           description: item.description,
           sort_order: idx + 1,
+          is_hidden: Boolean(item.isHidden),
         }))
       );
     }
@@ -862,6 +872,50 @@ export async function sbToggleRsvpCheckIn(
 
   if (error || !data) return null;
   return mapRsvp(data as Row);
+}
+
+export async function sbAddWishlistGiftsBatch(
+  slug: string,
+  items: Array<{
+    title: string;
+    description: string;
+    category: string;
+    estimatedPriceNgn: number;
+    imageUrl: string;
+  }>
+): Promise<GiftItem[] | null> {
+  const sb = await getDbClient();
+  if (!sb) return null;
+  const eventId = await resolveEventIdBySlug(slug);
+  if (!eventId) return null;
+  if (items.length === 0) return [];
+
+  const { count } = await sb
+    .from("gift_items")
+    .select("id", { count: "exact", head: true })
+    .eq("event_id", eventId);
+  const base = count || 0;
+
+  const { data, error } = await sb
+    .from("gift_items")
+    .insert(
+      items.map((item, idx) => ({
+        event_id: eventId,
+        title: item.title,
+        description: item.description,
+        category: item.category,
+        estimated_price_ngn: Math.max(0, Math.round(item.estimatedPriceNgn)),
+        image_url: item.imageUrl,
+        store_url: null,
+        quantity_needed: 1,
+        quantity_pledged: 0,
+        is_custom_guest_gift: false,
+        sort_order: base + idx + 1,
+      }))
+    )
+    .select("*");
+  if (error || !data) return null;
+  return (data as Row[]).map(mapGift);
 }
 
 export async function sbAddWishlistGift(
@@ -1644,6 +1698,7 @@ function mapStoryMusic(r: Row): StoryMusicTrack {
     moodTags: tags,
     audioUrl: String(r.audio_url || ""),
     durationLabel: r.duration_label ? String(r.duration_label) : null,
+    popularityRank: r.popularity_rank != null ? Number(r.popularity_rank) : null,
     isActive: r.is_active !== false,
     createdByEmail: r.created_by_email ? String(r.created_by_email) : null,
     createdAt: String(r.created_at),
@@ -1675,6 +1730,7 @@ export async function sbCreateStoryMusic(input: {
   moodTags?: string[];
   audioUrl: string;
   durationLabel?: string | null;
+  popularityRank?: number | null;
   isActive?: boolean;
   createdByEmail?: string | null;
 }): Promise<StoryMusicTrack | null> {
@@ -1689,6 +1745,7 @@ export async function sbCreateStoryMusic(input: {
       mood_tags: input.moodTags || [],
       audio_url: input.audioUrl.trim(),
       duration_label: input.durationLabel?.trim() || null,
+      popularity_rank: input.popularityRank ?? null,
       is_active: input.isActive ?? true,
       created_by_email: input.createdByEmail || null,
     })
@@ -1709,6 +1766,7 @@ export async function sbUpdateStoryMusic(
     moodTags: string[];
     audioUrl: string;
     durationLabel: string | null;
+    popularityRank: number | null;
     isActive: boolean;
   }>
 ): Promise<StoryMusicTrack | null> {
@@ -1721,6 +1779,7 @@ export async function sbUpdateStoryMusic(
   if (patch.moodTags !== undefined) payload.mood_tags = patch.moodTags;
   if (patch.audioUrl !== undefined) payload.audio_url = patch.audioUrl.trim();
   if (patch.durationLabel !== undefined) payload.duration_label = patch.durationLabel;
+  if (patch.popularityRank !== undefined) payload.popularity_rank = patch.popularityRank;
   if (patch.isActive !== undefined) payload.is_active = patch.isActive;
 
   const { data, error } = await sb
