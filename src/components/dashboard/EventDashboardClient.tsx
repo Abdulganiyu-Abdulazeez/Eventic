@@ -13,6 +13,8 @@ import {
   Crown,
   Download,
   ExternalLink,
+  Eye,
+  EyeOff,
   Gift,
   Landmark,
   LayoutDashboard,
@@ -63,6 +65,8 @@ import { createClient as createSupabaseBrowserClient } from "@/lib/supabase/clie
 import { TwoColorPicker } from "@/components/TwoColorPicker";
 import { SectionToggleBanner } from "@/components/dashboard/SectionToggleBanner";
 import { PlanUpgradeModal } from "@/components/dashboard/PlanUpgradeModal";
+import { GiftCatalogPicker } from "@/components/dashboard/GiftCatalogPicker";
+import { MUSIC_CATEGORIES, getAllowedTracks, getPreferredCategories } from "@/lib/music";
 import { TierLockCard } from "@/components/dashboard/TierLockCard";
 
 type TabId = "overview" | "details" | "guests" | "gifts" | "cash" | "outfits";
@@ -427,9 +431,25 @@ export function EventDashboardClient({
       .catch(() => {});
   }, []);
 
+  // Only the songs this plan unlocks are shown (most popular N per category),
+  // with categories that suit this event listed first.
+  const allowedLibraryTracks = useMemo(() => {
+    const allowed = getAllowedTracks(libraryTracks, bundle.event.planTier);
+    const preferred = getPreferredCategories(bundle.event.eventType).map((c) => c.toLowerCase());
+    const rank = (t: StoryMusicTrack) => {
+      const i = preferred.indexOf(t.category.toLowerCase());
+      return i === -1 ? preferred.length : i;
+    };
+    return [...allowed].sort(
+      (a, b) =>
+        rank(a) - rank(b) ||
+        (a.popularityRank ?? Infinity) - (b.popularityRank ?? Infinity)
+    );
+  }, [libraryTracks, bundle.event.planTier, bundle.event.eventType]);
+
   const filteredMusicTracks = useMemo(() => {
     const q = musicQuery.trim().toLowerCase();
-    return libraryTracks.filter((t) => {
+    return allowedLibraryTracks.filter((t) => {
       if (
         musicCategoryFilter !== "All" &&
         t.category.toLowerCase() !== musicCategoryFilter.toLowerCase()
@@ -444,17 +464,15 @@ export function EventDashboardClient({
         t.moodTags.some((tag) => tag.toLowerCase().includes(q))
       );
     });
-  }, [libraryTracks, musicQuery, musicCategoryFilter]);
+  }, [allowedLibraryTracks, musicQuery, musicCategoryFilter]);
 
-  const allowedBasicTrackIds = useMemo(() => {
-    if (tierEntitlements.maxLibrarySongs === null) return null;
-    return new Set(
-      libraryTracks.slice(0, tierEntitlements.maxLibrarySongs).map((t) => t.id)
-    );
-  }, [libraryTracks, tierEntitlements.maxLibrarySongs]);
+  const allowedBasicTrackIds = useMemo(
+    () => new Set(allowedLibraryTracks.map((t) => t.id)),
+    [allowedLibraryTracks]
+  );
 
   async function handleAttachLibrarySong(track: StoryMusicTrack) {
-    if (allowedBasicTrackIds && !allowedBasicTrackIds.has(track.id)) {
+    if (!allowedBasicTrackIds.has(track.id)) {
       openUpgradeModal("royal");
       return;
     }
@@ -710,8 +728,10 @@ export function EventDashboardClient({
           secondaryColor,
           enableCustomGifts,
           enableCashGifts,
-          enableOutfitBooking,
-          enableWelcomeCurtain,
+          enableOutfitBooking: tierEntitlements.canUseAsoEbi ? enableOutfitBooking : undefined,
+          enableWelcomeCurtain: tierEntitlements.canUseWelcomeCurtain
+            ? enableWelcomeCurtain
+            : undefined,
           enableDirections,
           enableSchedule,
           enableDressCode,
@@ -790,6 +810,8 @@ export function EventDashboardClient({
       setBusy(false);
     }
   }
+
+  const [giftCatalogOpen, setGiftCatalogOpen] = useState(false);
 
   async function handleAddGift(e: React.FormEvent) {
     e.preventDefault();
@@ -950,13 +972,14 @@ export function EventDashboardClient({
     );
   });
 
-  const navItems: {
+  type NavItem = {
     id: TabId;
     label: string;
     icon: typeof LayoutDashboard;
     badge?: number;
     locked?: boolean;
-  }[] = [
+  };
+  const navItems: NavItem[] = ([
     { id: "overview", label: "Overview", icon: LayoutDashboard },
     { id: "details", label: "Event, Colours & Schedule", icon: Settings },
     { id: "guests", label: "RSVPs & Slots", icon: Users, badge: bundle.rsvps.length },
@@ -964,12 +987,12 @@ export function EventDashboardClient({
     { id: "cash", label: "Cash Gifts", icon: Wallet, badge: bundle.cashGifts.length },
     {
       id: "outfits",
-      label: "Aso Ebi & Outfits",
+      label: "Matching Outfits",
       icon: Shirt,
       badge: tierEntitlements.canUseAsoEbi ? bundle.outfitOrders.length : undefined,
       locked: !tierEntitlements.canUseAsoEbi,
     },
-  ];
+  ] as NavItem[]).filter((t) => !t.locked);
 
   return (
     <div
@@ -1323,6 +1346,7 @@ export function EventDashboardClient({
                 </p>
               </div>
 
+              {tierEntitlements.canUseAsoEbi && (
               <div
                 className="rounded-3xl border bg-white p-5"
                 style={{ borderColor: palette.border }}
@@ -1356,6 +1380,7 @@ export function EventDashboardClient({
                   </div>
                 )}
               </div>
+              )}
             </div>
 
             {/* Plan Tier & Multi-Coordinator Team Management */}
@@ -1400,7 +1425,7 @@ export function EventDashboardClient({
                 <div className="mt-4 grid grid-cols-2 gap-2.5 text-xs">
                   <div className="rounded-xl p-3" style={{ backgroundColor: palette.bg }}>
                     <p className="text-[10px] font-bold uppercase" style={{ color: palette.muted }}>
-                      Aso Ebi &amp; Welcome Curtain
+                      Matching Outfits
                     </p>
                     <p className="mt-0.5 font-bold">
                       {tierEntitlements.canUseAsoEbi ? "Unlocked" : "Locked (Popular+)"}
@@ -1461,6 +1486,7 @@ export function EventDashboardClient({
                 )}
               </div>
 
+              {tierEntitlements.canInviteCoordinators && (
               <div
                 className="rounded-3xl border bg-white p-6"
                 style={{ borderColor: palette.border }}
@@ -1490,18 +1516,7 @@ export function EventDashboardClient({
                   </span>
                 </div>
 
-                {!tierEntitlements.canInviteCoordinators ? (
-                  <div className="mt-4">
-                    <TierLockCard
-                      compact
-                      title="Only 1 user allowed on this plan"
-                      description="Upgrade to Grand to invite your partner, family members, or event planners to manage this dashboard together."
-                      requiredTier="grand"
-                      upgradeDifferenceNgn={upgradeDiffToGrand}
-                      onUpgradeClick={(t) => openUpgradeModal(t)}
-                    />
-                  </div>
-                ) : (
+                {tierEntitlements.canInviteCoordinators && (
                   <div className="mt-4 space-y-3">
                     <p className="text-xs" style={{ color: palette.muted }}>
                       Add family members or planners by email. Once they sign in on Eventic with that email, this event appears in their dashboard automatically.
@@ -1572,6 +1587,7 @@ export function EventDashboardClient({
                   </div>
                 )}
               </div>
+              )}
             </div>
 
             <div className="grid gap-6 lg:grid-cols-2">
@@ -1893,7 +1909,7 @@ export function EventDashboardClient({
                     Automatic Bank Payouts
                   </p>
                   <p className="mt-1 text-[11px]" style={{ color: palette.muted }}>
-                    Connect your bank once — cash gifts and Aso Ebi payments settle automatically
+                    Connect your bank once — cash gifts and outfit payments settle automatically
                     into your account.
                   </p>
                   {subaccountCode && (
@@ -2005,16 +2021,7 @@ export function EventDashboardClient({
                       />
                       Show entry welcome curtain
                     </label>
-                  ) : (
-                    <TierLockCard
-                      compact
-                      title="Entry Welcome Curtain (Locked on Basic)"
-                      description="Upgrade to Popular or Grand to greet guests with an animated invitation curtain."
-                      requiredTier="royal"
-                      upgradeDifferenceNgn={upgradeDiffToPopular}
-                      onUpgradeClick={(t) => openUpgradeModal(t)}
-                    />
-                  )}
+                  ) : null}
                   <label className="flex items-center gap-2">
                     <input
                       type="checkbox"
@@ -2148,22 +2155,12 @@ export function EventDashboardClient({
                     </div>
                     <p className="mt-1 text-[11px]" style={{ color: palette.muted }}>
                       {tierEntitlements.canUploadCustomMusic
-                        ? "Search our full curated library of songs, upload your own audio file, or paste a direct .mp3 link below."
-                        : "Basic includes 2 starter songs from the library. Upgrade to Popular or Grand to unlock the full library and upload your own song."}
+                        ? tierEntitlements.songsPerCategory === null
+                          ? "Every song in our library is yours to use. You can also upload your own audio file or paste a direct .mp3 link below."
+                          : `Your plan includes the top ${tierEntitlements.songsPerCategory} songs in each music category. You can also upload your own audio file or paste a direct .mp3 link below.`
+                        : "Your Basic plan includes the most popular song in each music category."}
                     </p>
 
-                    {!tierEntitlements.canUploadCustomMusic && (
-                      <div className="mt-3">
-                        <TierLockCard
-                          compact
-                          title="2 starter tracks active on Basic"
-                          description="Upgrade to Popular or Grand to unlock all library songs and upload your own custom soundtrack."
-                          requiredTier="royal"
-                          upgradeDifferenceNgn={upgradeDiffToPopular}
-                          onUpgradeClick={(t) => openUpgradeModal(t)}
-                        />
-                      </div>
-                    )}
 
                     {audioUrl && (
                       <div className="mt-3 rounded-xl border border-emerald-200 bg-emerald-50/80 p-3">
@@ -2204,12 +2201,11 @@ export function EventDashboardClient({
                       <div className="flex flex-wrap gap-1.5">
                         {[
                           "All",
-                          "Wedding",
-                          "Owambe",
-                          "Birthday",
-                          "Afrobeats",
-                          "Gospel",
-                          "Romantic",
+                          ...MUSIC_CATEGORIES.filter((c) =>
+                            allowedLibraryTracks.some(
+                              (t) => t.category.toLowerCase() === c.toLowerCase()
+                            )
+                          ),
                         ].map((cat) => {
                           const active = musicCategoryFilter === cat;
                           return (
@@ -2249,9 +2245,7 @@ export function EventDashboardClient({
                         <div className="max-h-64 space-y-2 overflow-y-auto pr-1">
                           {filteredMusicTracks.map((track) => {
                             const isAttached = audioUrl === track.audioUrl;
-                            const isTrackLocked =
-                              allowedBasicTrackIds !== null &&
-                              !allowedBasicTrackIds.has(track.id);
+                            const isTrackLocked = !allowedBasicTrackIds.has(track.id);
                             return (
                               <div
                                 key={track.id}
@@ -2674,7 +2668,7 @@ export function EventDashboardClient({
                         next[idx] = { ...contact, role: e.target.value };
                         setContacts(next);
                       }}
-                      placeholder="Role (Aso Ebi, Venue)"
+                      placeholder="Role (Outfits, Venue)"
                       className="rounded-xl border bg-white px-3 py-2 text-xs sm:col-span-2"
                       style={{ borderColor: palette.border }}
                     />
@@ -2751,7 +2745,9 @@ export function EventDashboardClient({
                 {schedule.map((item, idx) => (
                   <div
                     key={item.id}
-                    className="grid gap-3 rounded-2xl border p-4 sm:grid-cols-12"
+                    className={`grid gap-3 rounded-2xl border p-4 transition sm:grid-cols-12 ${
+                      item.isHidden ? "opacity-55" : ""
+                    }`}
                     style={{
                       backgroundColor: palette.bg,
                       borderColor: palette.border,
@@ -2787,9 +2783,28 @@ export function EventDashboardClient({
                         setSchedule(next);
                       }}
                       placeholder="Short details"
-                      className="rounded-xl border bg-white px-3 py-2 text-xs sm:col-span-5"
+                      className="rounded-xl border bg-white px-3 py-2 text-xs sm:col-span-4"
                       style={{ borderColor: palette.border }}
                     />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const next = [...schedule];
+                        next[idx] = { ...item, isHidden: !item.isHidden };
+                        setSchedule(next);
+                      }}
+                      className="flex items-center justify-center gap-1 rounded-xl border bg-white px-2 py-2 text-[11px] font-bold transition hover:bg-black/5 sm:col-span-1"
+                      style={{
+                        borderColor: palette.border,
+                        color: item.isHidden ? palette.muted : palette.accent,
+                      }}
+                      aria-pressed={!item.isHidden}
+                      aria-label={item.isHidden ? "Show this item to guests" : "Hide this item from guests"}
+                      title={item.isHidden ? "Hidden from guests: click to show" : "Visible to guests: click to hide"}
+                    >
+                      {item.isHidden ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                      <span className="sm:hidden">{item.isHidden ? "Hidden" : "Visible"}</span>
+                    </button>
                     <button
                       type="button"
                       onClick={() => setSchedule(schedule.filter((_, i) => i !== idx))}
@@ -2861,32 +2876,17 @@ export function EventDashboardClient({
                   className="rounded-full border px-4 py-2 text-xs outline-none"
                   style={{ borderColor: palette.border }}
                 />
-                <button
-                  type="button"
-                  onClick={handleExportCsv}
-                  className={`inline-flex items-center gap-1.5 rounded-full border px-4 py-2 text-xs font-bold transition ${
-                    tierEntitlements.canExportRsvpCsv
-                      ? "hover:bg-black/5"
-                      : "border-amber-300 bg-amber-50 text-amber-950 hover:bg-amber-100"
-                  }`}
-                  style={
-                    tierEntitlements.canExportRsvpCsv
-                      ? { borderColor: palette.border }
-                      : undefined
-                  }
-                >
-                  {tierEntitlements.canExportRsvpCsv ? (
-                    <>
-                      <Download className="h-3.5 w-3.5" />
-                      Export CSV
-                    </>
-                  ) : (
-                    <>
-                      <Lock className="h-3.5 w-3.5" />
-                      Export CSV (Grand)
-                    </>
-                  )}
-                </button>
+                {tierEntitlements.canExportRsvpCsv && (
+                  <button
+                    type="button"
+                    onClick={handleExportCsv}
+                    className="inline-flex items-center gap-1.5 rounded-full border px-4 py-2 text-xs font-bold transition hover:bg-black/5"
+                    style={{ borderColor: palette.border }}
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    Export CSV
+                  </button>
+                )}
               </div>
             </div>
 
@@ -3024,13 +3024,55 @@ export function EventDashboardClient({
               />
             </div>
 
+            {/* One-click gift catalog with built-in pictures */}
+            <div
+              className="flex flex-wrap items-center justify-between gap-4 rounded-3xl border p-6"
+              style={{ borderColor: palette.border, backgroundColor: palette.accentSoft }}
+            >
+              <div className="max-w-xl">
+                <h2 className="font-display text-2xl font-semibold">Gift Catalog</h2>
+                <p className="mt-1 text-xs" style={{ color: palette.muted }}>
+                  Choose from ready-made gift ideas (kitchen, home, tech, viral party picks and more).
+                  Pictures and suggested prices are included, so you don&apos;t have to find images yourself.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setGiftCatalogOpen(true)}
+                className="inline-flex items-center gap-2 rounded-full px-5 py-2.5 text-sm font-bold shadow-sm transition hover:opacity-90"
+                style={{ backgroundColor: palette.accent, color: palette.accentOnText }}
+              >
+                <Gift className="h-4 w-4" />
+                Browse gift catalog
+              </button>
+            </div>
+
+            <GiftCatalogPicker
+              open={giftCatalogOpen}
+              onClose={() => setGiftCatalogOpen(false)}
+              eventSlug={bundle.event.slug}
+              eventType={bundle.event.eventType}
+              existingGifts={bundle.gifts}
+              accentColor={palette.accent}
+              accentOnText={palette.accentOnText}
+              borderColor={palette.border}
+              onAdded={async (count) => {
+                await refreshBundle();
+                showToast(
+                  count > 0
+                    ? `${count} gift${count === 1 ? "" : "s"} added to your wishlist.`
+                    : "Those gifts are already on your wishlist."
+                );
+              }}
+            />
+
             <form
               onSubmit={handleAddGift}
               className="rounded-3xl border bg-white p-6"
               style={{ borderColor: palette.border }}
             >
               <h2 className="font-display text-2xl font-semibold">
-                Add Wishlist Item
+                Add Your Own Item
               </h2>
               <div className="mt-4 grid gap-4 sm:grid-cols-3">
                 <input
@@ -3343,8 +3385,8 @@ export function EventDashboardClient({
           <div className="space-y-6">
             {!tierEntitlements.canUseAsoEbi ? (
               <TierLockCard
-                title="Aso Ebi & Outfit Booking is locked on Basic"
-                description="Upgrade to Popular or Grand to sell Aso Ebi packages, track sizes & quantities, and collect instant payments directly into your bank account."
+                title="Matching Outfits is a Grand plan feature"
+                description="Upgrade to Grand to sell matching outfit packages, track sizes & quantities, and collect instant payments directly into your bank account."
                 requiredTier="royal"
                 upgradeDifferenceNgn={upgradeDiffToPopular}
                 onUpgradeClick={(t) => openUpgradeModal(t)}
@@ -3352,7 +3394,7 @@ export function EventDashboardClient({
             ) : (
               <>
             <SectionToggleBanner
-              title="Aso Ebi / Event Outfit Booking Section"
+              title="Matching Outfits Section"
               description="Enable when your outfits are ready for ordering, or disable once outfit orders close."
               enabled={enableOutfitBooking}
               busy={togglingSection === "enableOutfitBooking"}
@@ -3360,7 +3402,7 @@ export function EventDashboardClient({
                 handleQuickToggleSection(
                   "enableOutfitBooking",
                   !enableOutfitBooking,
-                  "Aso Ebi / Outfit Booking section"
+                  "Matching Outfits section"
                 )
               }
               borderColor={palette.border}
@@ -3374,7 +3416,7 @@ export function EventDashboardClient({
               style={{ borderColor: palette.border }}
             >
               <h2 className="font-display text-2xl font-semibold">
-                Add Aso Ebi / Outfit Package
+                Add Outfit Package
               </h2>
               <div className="mt-4 grid gap-4 sm:grid-cols-3">
                 <input

@@ -117,6 +117,9 @@ export function HostDashboardOverviewClient({
     urlPlan && ["celebration", "royal", "grand"].includes(urlPlan) ? urlPlan : "royal"
   );
   const [eventType, setEventType] = useState<EventType>("wedding");
+  const [weddingMusicStyle, setWeddingMusicStyle] = useState<
+    "christian" | "muslim" | "general"
+  >("general");
   const [title, setTitle] = useState("");
   const [titleManual, setTitleManual] = useState(false);
   const [celebrantNames, setCelebrantNames] = useState(session.fullName || "");
@@ -496,6 +499,7 @@ export function HostDashboardOverviewClient({
       primaryColor,
       secondaryColor,
       planTier,
+      weddingMusicStyle: eventType === "wedding" ? weddingMusicStyle : undefined,
       discountCode: appliedDiscount?.valid ? appliedDiscount.code : undefined,
     }),
     [
@@ -513,6 +517,7 @@ export function HostDashboardOverviewClient({
       primaryColor,
       secondaryColor,
       planTier,
+      weddingMusicStyle,
       appliedDiscount,
     ]
   );
@@ -954,6 +959,44 @@ export function HostDashboardOverviewClient({
                     ))}
                   </div>
                 </div>
+
+                {eventType === "wedding" && (
+                  <div>
+                    <label className="block text-xs font-semibold">
+                      Wedding music style
+                    </label>
+                    <p className="mt-0.5 text-[11px]" style={{ color: palette.muted }}>
+                      We&apos;ll play the most popular song in this style on your site by default. You can change it anytime.
+                    </p>
+                    <div className="mt-2 grid grid-cols-3 gap-2">
+                      {(
+                        [
+                          ["christian", "Christian"],
+                          ["muslim", "Muslim"],
+                          ["general", "General"],
+                        ] as const
+                      ).map(([key, label]) => (
+                        <button
+                          key={key}
+                          type="button"
+                          onClick={() => setWeddingMusicStyle(key)}
+                          className="rounded-xl border px-3 py-2 text-xs font-bold transition"
+                          style={
+                            weddingMusicStyle === key
+                              ? {
+                                  backgroundColor: palette.accent,
+                                  borderColor: palette.accent,
+                                  color: palette.accentOnText,
+                                }
+                              : { borderColor: palette.border }
+                          }
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
 
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div>

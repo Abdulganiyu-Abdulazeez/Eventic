@@ -29,6 +29,10 @@ export async function POST(request: Request) {
     const category = String(body.category || "Wedding").trim();
     const audioUrl = String(body.audioUrl || "").trim();
     const durationLabel = body.durationLabel ? String(body.durationLabel).trim() : null;
+    const popularityRank =
+      body.popularityRank === undefined || body.popularityRank === null || body.popularityRank === ""
+        ? null
+        : Math.max(1, Math.round(Number(body.popularityRank)) || 1);
     const moodTags = Array.isArray(body.moodTags)
       ? body.moodTags.map((t: unknown) => String(t).trim()).filter(Boolean)
       : String(body.moodTags || "")
@@ -50,6 +54,7 @@ export async function POST(request: Request) {
       moodTags,
       audioUrl,
       durationLabel,
+      popularityRank,
       isActive: body.isActive ?? true,
       createdByEmail: auth.session.email,
     });
@@ -83,6 +88,12 @@ export async function PATCH(request: Request) {
       moodTags: body.moodTags,
       audioUrl: body.audioUrl,
       durationLabel: body.durationLabel,
+      popularityRank:
+        body.popularityRank === undefined
+          ? undefined
+          : body.popularityRank === null || body.popularityRank === ""
+          ? null
+          : Math.max(1, Math.round(Number(body.popularityRank)) || 1),
       isActive: body.isActive,
     });
 

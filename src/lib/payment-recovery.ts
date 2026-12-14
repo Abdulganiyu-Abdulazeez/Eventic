@@ -208,6 +208,12 @@ export async function verifyAndFulfillPayment(
           hostEmail,
           hostPhone: payload.hostPhone ? String(payload.hostPhone) : undefined,
           paystackReference: cleanRef,
+          weddingMusicStyle:
+            payload.weddingMusicStyle === "muslim" ||
+            payload.weddingMusicStyle === "christian" ||
+            payload.weddingMusicStyle === "general"
+              ? payload.weddingMusicStyle
+              : undefined,
           discountCode:
             tx?.discountCode ||
             (typeof payload.discountCode === "string" ? payload.discountCode : undefined),

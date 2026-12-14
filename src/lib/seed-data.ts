@@ -49,9 +49,9 @@ export function createSeedDatabase(): SeedDatabaseShape {
       mapUrl: "https://maps.google.com/?q=Federal+Palace+Hotel+Victoria+Island+Lagos",
       publicTransportDirections:
         "From CMS or Lekki Phase 1, head onto Ahmadu Bello Way toward Adeola Odeku. Federal Palace Hotel sits opposite the waterfront; enter through Gate 2 and follow signs to the Balmoral Pavilion. Parking is available on site for confirmed guests.",
-      dressCodeTitle: "Colour Code & Aso Ebi",
+      dressCodeTitle: "Colour Code & Matching Outfits",
       dressCodeNote:
-        "The bride's family wears Burnt Terracotta and the groom's family wears Champagne Gold. Book your Aso Ebi fabric or cap directly below, or wear any piece in our two colours.",
+        "The bride's family wears Burnt Terracotta and the groom's family wears Champagne Gold. Book your matching outfit fabric or cap directly below, or wear any piece in our two colours.",
       primaryColor: "#AF390A",
       secondaryColor: "#C8A044",
       colorSwatches: [
@@ -76,7 +76,7 @@ export function createSeedDatabase(): SeedDatabaseShape {
           side: "Bride's Side",
           name: "Chidinma Okafor",
           phone: "+234 803 451 2290",
-          role: "Aso Ebi & Fabric Pickup",
+          role: "Outfits & Fabric Pickup",
         },
         {
           side: "Bride's Side",
@@ -94,7 +94,7 @@ export function createSeedDatabase(): SeedDatabaseShape {
           side: "Groom's Side",
           name: "Aunty Folake Adeyemi",
           phone: "+234 802 618 9034",
-          role: "Groom's Aso Ebi",
+          role: "Groom's Outfits",
         },
       ],
       rsvpDeadline: "2027-02-05",

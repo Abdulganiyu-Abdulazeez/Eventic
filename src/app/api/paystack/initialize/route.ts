@@ -206,7 +206,7 @@ export async function POST(request: Request) {
       );
     }
 
-    // Route guest cash gifts & Aso Ebi directly to the celebrant's bank subaccount (0% cut)
+    // Route guest cash gifts & matching outfits directly to the celebrant's bank subaccount (0% cut)
     let subaccountCode: string | undefined;
     let eventTitleForMeta: string | undefined;
     if (eventSlug && kind !== "event_checkout" && kind !== "plan_upgrade") {

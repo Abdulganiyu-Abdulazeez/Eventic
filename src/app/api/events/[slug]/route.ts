@@ -9,6 +9,7 @@ import {
   updateEvent,
 } from "@/lib/store";
 import { toPublicEventBundle } from "@/lib/security";
+import { getAllowedTracks } from "@/lib/music";
 
 const HOST_EDITABLE_FIELDS = [
   "title",
@@ -161,30 +162,32 @@ export async function PATCH(
         return NextResponse.json(
           {
             error:
-              "Aso Ebi & Outfit Booking is locked on Basic. Upgrade to Popular or Grand to unlock it.",
-            upgradeRequired: "royal",
+              "Matching Outfits is a Grand plan feature. Upgrade to Grand to unlock it.",
+            upgradeRequired: "grand",
           },
           { status: 403 }
         );
       }
 
-      if (
-        !entitlements.canUploadCustomMusic &&
-        typeof body.audioUrl === "string" &&
-        body.audioUrl.trim() !== ""
-      ) {
+      // Music: hosts may only attach songs their plan unlocks (N most popular per
+      // category), and custom uploads/links need a plan that allows them.
+      if (typeof body.audioUrl === "string" && body.audioUrl.trim() !== "") {
         const nextUrl = body.audioUrl.trim();
         const library = await listStoryMusic({ includeInactive: false });
-        const allowedLimit = entitlements.maxLibrarySongs ?? 2;
         const allowedUrls = new Set(
-          library.slice(0, allowedLimit).map((t) => t.audioUrl.trim())
+          getAllowedTracks(library, existing.event.planTier).map((t) => t.audioUrl.trim())
         );
-        if (!allowedUrls.has(nextUrl)) {
+        const isLibraryTrack = library.some((t) => t.audioUrl.trim() === nextUrl);
+        const permitted = isLibraryTrack
+          ? allowedUrls.has(nextUrl)
+          : entitlements.canUploadCustomMusic;
+        if (!permitted && nextUrl !== (existing.event.audioUrl || "").trim()) {
           return NextResponse.json(
             {
-              error:
-                "Basic includes 2 starter Story Music tracks only — custom uploads and the full library require Popular or Grand.",
-              upgradeRequired: "royal",
+              error: isLibraryTrack
+                ? "That song isn't included in your plan. Upgrade to unlock more songs in each category."
+                : "Uploading your own song requires Popular or Grand.",
+              upgradeRequired: existing.event.planTier === "celebration" ? "royal" : "grand",
             },
             { status: 403 }
           );

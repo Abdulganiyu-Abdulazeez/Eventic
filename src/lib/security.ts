@@ -59,7 +59,7 @@ export function toPublicEventBundle(bundle: FullEventBundle): FullEventBundle {
           }
         : undefined,
     },
-    schedule: bundle.schedule,
+    schedule: bundle.schedule.filter((s) => !s.isHidden),
     gifts: bundle.gifts,
     outfits: bundle.outfits,
     // Only seat counts are needed publicly (capacity display)

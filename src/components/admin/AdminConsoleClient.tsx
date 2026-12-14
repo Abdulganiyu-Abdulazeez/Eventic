@@ -44,19 +44,11 @@ import { formatDiscountLabel, formatDiscountScope } from "@/lib/discounts";
 import { deriveEventPalette } from "@/lib/theme-engine";
 import { createClient as createBrowserSupabase, isSupabaseConfigured } from "@/lib/supabase/client";
 import { LogoutButton } from "@/components/LogoutButton";
+import { MUSIC_CATEGORIES as LIBRARY_MUSIC_CATEGORIES } from "@/lib/music";
 
 type AdminTab = "hosts" | "events" | "discounts" | "music" | "admins" | "settings";
 
-const MUSIC_CATEGORIES = [
-  "Wedding",
-  "Owambe",
-  "Birthday",
-  "Afrobeats",
-  "Gospel",
-  "Romantic",
-  "Instrumental",
-  "Celebration",
-];
+const MUSIC_CATEGORIES = LIBRARY_MUSIC_CATEGORIES;
 
 export function AdminConsoleClient({
   initialEvents,
@@ -87,7 +79,8 @@ export function AdminConsoleClient({
   // Story Music upload form state
   const [musicTitle, setMusicTitle] = useState("");
   const [musicArtist, setMusicArtist] = useState("");
-  const [musicCategory, setMusicCategory] = useState("Wedding");
+  const [musicCategory, setMusicCategory] = useState<string>(LIBRARY_MUSIC_CATEGORIES[0]);
+  const [musicPopularity, setMusicPopularity] = useState("");
   const [musicMoodTags, setMusicMoodTags] = useState("");
   const [musicDuration, setMusicDuration] = useState("");
   const [musicAudioUrl, setMusicAudioUrl] = useState("");
@@ -241,6 +234,7 @@ export function AdminConsoleClient({
             .map((t) => t.trim())
             .filter(Boolean),
           durationLabel: musicDuration.trim() || null,
+          popularityRank: musicPopularity.trim() ? Number(musicPopularity) : null,
           audioUrl: musicAudioUrl.trim(),
           isActive: true,
         }),
@@ -254,6 +248,7 @@ export function AdminConsoleClient({
       setMusicArtist("");
       setMusicMoodTags("");
       setMusicDuration("");
+      setMusicPopularity("");
       setMusicAudioUrl("");
       await refreshAll();
       notify(`Added "${data.track.title}" to the Story Music Library.`);
@@ -1505,6 +1500,24 @@ export function AdminConsoleClient({
                     className="mt-1.5 w-full rounded-xl border border-black/15 px-3.5 py-2.5 text-sm outline-none focus:border-[#171412]"
                   />
                 </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold">
+                  Popularity rank in this category (1 = most popular)
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  value={musicPopularity}
+                  onChange={(e) => setMusicPopularity(e.target.value)}
+                  placeholder="1"
+                  className="mt-1.5 w-full rounded-xl border border-black/15 px-3.5 py-2.5 text-sm outline-none focus:border-[#171412]"
+                />
+                <p className="mt-1 text-[11px] text-black/55">
+                  Basic events get the #1 song in each category, Popular gets the top 3, and Grand gets every song.
+                  The top song is played by default on new events.
+                </p>
               </div>
 
               <div>

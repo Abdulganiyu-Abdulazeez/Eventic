@@ -212,7 +212,7 @@ export function PlanUpgradeModal({
           <div className="mt-6 rounded-2xl border border-emerald-200 bg-emerald-50 p-5 text-sm text-emerald-900">
             <p className="font-bold">You are already on the Grand Plan.</p>
             <p className="mt-1 text-xs">
-              Every Eventic feature — motion graphics, sleek cursor effects, RSVP CSV export, full Story Music uploads, Aso Ebi store, and multi-coordinator access — is unlocked.
+              Every Eventic feature — motion graphics, sleek cursor effects, RSVP CSV export, full Story Music uploads, Matching Outfits store, and multi-coordinator access — is unlocked.
             </p>
           </div>
         ) : (

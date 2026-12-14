@@ -26,8 +26,8 @@ export async function POST(
       return NextResponse.json(
         {
           error:
-            "Aso Ebi & Outfit Booking is locked on Basic. Upgrade to Popular or Grand to unlock it.",
-          upgradeRequired: "royal",
+            "Matching Outfits is a Grand plan feature. Upgrade to Grand to unlock it.",
+          upgradeRequired: "grand",
         },
         { status: 403 }
       );
@@ -88,8 +88,8 @@ export async function DELETE(
       return NextResponse.json(
         {
           error:
-            "Aso Ebi & Outfit Booking is locked on Basic. Upgrade to Popular or Grand to unlock it.",
-          upgradeRequired: "royal",
+            "Matching Outfits is a Grand plan feature. Upgrade to Grand to unlock it.",
+          upgradeRequired: "grand",
         },
         { status: 403 }
       );
