@@ -97,6 +97,7 @@ create trigger eventic_guard_event_billing
 -- 2. Payment ledger: hosts may read and open pending intents, never verify them
 -- ============================================================
 drop policy if exists "payment_tx_host_update" on public.payment_transactions;
+drop policy if exists "payment_tx_admin_update" on public.payment_transactions;
 create policy "payment_tx_admin_update"
   on public.payment_transactions for update
   to authenticated
