@@ -18,7 +18,10 @@ set search_path = public
 as $$
   select
     coalesce((select auth.jwt()) ->> 'role', '') = 'service_role'
-    or current_user in ('postgres', 'supabase_admin', 'service_role')
+    -- session_user, not current_user: inside SECURITY DEFINER triggers current_user is
+    -- the function owner (postgres), which would make every request look privileged.
+    -- API requests log in as "authenticator"; only direct DB sessions match these.
+    or session_user in ('postgres', 'supabase_admin')
     or coalesce((select auth.jwt()) -> 'app_metadata' ->> 'role', '') = 'admin';
 $$;
 
