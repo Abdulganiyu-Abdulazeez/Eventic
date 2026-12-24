@@ -78,6 +78,7 @@ import { resolveDesign } from "@/lib/event-design";
 import {
   HoldToConfirm,
   OriginMenu,
+  PickMenu,
   ProgressButton,
   SearchExpand,
   SkeletonImage,
@@ -1533,27 +1534,22 @@ export function EventDashboardClient({
                     </div>
                   )}
                   <div className="mt-2 space-y-2">
-                    <select
+                    <PickMenu
+                      label="Bank"
                       value={bankCode}
-                      onChange={(e) => {
-                        const code = e.target.value;
+                      options={
+                        banks.length === 0
+                          ? [{ value: "058", label: "Guaranty Trust Bank (GTBank)" }]
+                          : banks.map((b) => ({ value: b.code, label: b.name }))
+                      }
+                      onChange={(code) => {
                         setBankCode(code);
                         const found = banks.find((b) => b.code === code);
                         if (found) setBankName(found.name);
                       }}
                       className="w-full rounded-xl border bg-[var(--ui-panel)] px-3 py-2 text-[13px] font-medium"
                       style={{ borderColor: palette.border }}
-                    >
-                      {banks.length === 0 ? (
-                        <option value="058">Guaranty Trust Bank (GTBank)</option>
-                      ) : (
-                        banks.map((b) => (
-                          <option key={b.code} value={b.code}>
-                            {b.name}
-                          </option>
-                        ))
-                      )}
-                    </select>
+                    />
                     <input
                       value={accountNumber}
                       onChange={(e) => setAccountNumber(e.target.value)}
@@ -1923,7 +1919,7 @@ export function EventDashboardClient({
                   <div>
                     <h3 className="font-bold">Your message to guests</h3>
                     <p className="mt-1 text-sm text-[var(--ui-muted)]">
-                      It changes by itself on the event day, and again the day after. Leave a box empty to use our words.
+                      It sits under a heading that changes by itself: an invitation before, “Today is the day” on the day, and a thank you after. Leave a box empty to use our words.
                     </p>
                   </div>
                   {MOMENT_BOXES.map(({ id, label }) => (
