@@ -330,7 +330,7 @@ async function hydrateBundle(eventRow: Row): Promise<FullEventBundle> {
   if (!sb) throw new Error("Supabase not configured.");
 
   const event = mapEvent(eventRow);
-  const [schRes, giftRes, pledgeRes, cashRes, outfitRes, orderRes, rsvpRes, coordRes, duaRes] =
+  const [schRes, giftRes, pledgeRes, cashRes, outfitRes, orderRes, rsvpRes, coordRes, duaRes, reciteRes] =
     await Promise.all([
       sb
         .from("event_schedule_items")
@@ -378,6 +378,8 @@ async function hydrateBundle(eventRow: Row): Promise<FullEventBundle> {
         .eq("event_id", event.id)
         .order("created_at", { ascending: false })
         .limit(300),
+      // Before migration 15 this comes back empty and the page simply shows no shared totals
+      sb.from("event_recitations").select("prayer_id,total").eq("event_id", event.id),
     ]);
 
   const gifts = (giftRes.data || []).map((r) => mapGift(r as Row));
@@ -400,6 +402,9 @@ async function hydrateBundle(eventRow: Row): Promise<FullEventBundle> {
     rsvps: (rsvpRes.data || []).map((r) => mapRsvp(r as Row)),
     coordinators,
     duas: (duaRes.data || []).map((r) => mapDua(r as Row)),
+    recitations: Object.fromEntries(
+      (reciteRes.data || []).map((r) => [String(r.prayer_id), Number(r.total) || 0])
+    ),
   };
 }
 
@@ -858,6 +863,15 @@ export async function sbAddDua(
     .single();
   if (error || !data) throw new Error("Could not save your message. Please try again.");
   return mapDua(data as Row);
+}
+
+export async function sbAddRecitations(slug: string, prayerId: string, times: number): Promise<number | null> {
+  const sb = await getDbClient();
+  if (!sb) return null;
+  const eventId = await resolveEventIdBySlug(slug);
+  if (!eventId) return null;
+  const { data, error } = await sb.rpc("add_recitations", { p_event: eventId, p_prayer: prayerId, p_times: times });
+  return error || data === null ? null : Number(data);
 }
 
 export async function sbUpdateDua(

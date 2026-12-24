@@ -53,7 +53,12 @@ export interface EventContact {
 
 export interface PrayerOrQuote {
   eyebrow: string;
+  /** Shown until the event day. Empty means Eventic's own words for the kind of event. */
   text: string;
+  /** Shown on the event day. */
+  day?: string;
+  /** Shown once the event has passed. */
+  after?: string;
   source?: string;
 }
 
@@ -366,6 +371,8 @@ export interface FullEventBundle {
   rsvps: RsvpRecord[];
   coordinators?: EventCoordinator[];
   duas?: GuestDua[];
+  /** How many times guests have said each prayer on the page, by prayer id. */
+  recitations?: Record<string, number>;
 }
 
 export interface HostAccount {
