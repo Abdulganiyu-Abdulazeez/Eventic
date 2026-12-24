@@ -5,10 +5,11 @@ import gsap from "gsap";
 import type { EventRecord } from "@/lib/types";
 import type { TemplateId } from "@/lib/event-design";
 import { prefersReduced } from "@/components/motion/kit";
-import { ArchOutline, Burst, StarLattice, Weave } from "./ornaments";
+import { Curtain } from "./Curtain";
+import { Burst, FrameLines, FramePattern, Weave } from "./ornaments";
 
 /**
- * The welcome screen. Each template opens in its own way: curtains part, cloth unravels,
+ * The welcome screen. A tap anywhere opens it, each template in its own way: curtains draw back, cloth unravels,
  * doors swing, the moon widens, or the whole thing bursts.
  */
 export function EventOpening({
@@ -19,6 +20,7 @@ export function EventOpening({
   onOpenStart,
   onOpened,
   corner,
+  still = false,
 }: {
   event: EventRecord;
   template: TemplateId;
@@ -28,14 +30,18 @@ export function EventOpening({
   onOpenStart: () => void;
   onOpened: () => void;
   corner?: ReactNode;
+  /** Inside the landing page demo it must not take the keyboard away from the page around it. */
+  still?: boolean;
 }) {
   const root = useRef<HTMLDivElement>(null);
   const busy = useRef(false);
+  const cloth = useRef({ open: 0 });
 
   function open() {
     const el = root.current;
     if (!el || busy.current) return;
     busy.current = true;
+    (document.activeElement as HTMLElement | null)?.blur();
     onOpenStart();
     if (prefersReduced()) {
       gsap.to(el, { opacity: 0, duration: 0.3, onComplete: onOpened });
@@ -46,9 +52,8 @@ export function EventOpening({
     tl.to(q("[data-open-copy]"), { opacity: 0, y: -18, duration: 0.45, stagger: 0.05, ease: "power2.out" });
 
     if (template === "velvet") {
-      tl.to(q("[data-valance]"), { yPercent: -110, duration: 1.3, ease: "power2.inOut" }, 0.7)
-        .to(q("[data-half='l']"), { xPercent: -104, scaleX: 0.55, skewY: 3, duration: 1.9, ease: "power3.inOut" }, 0.4)
-        .to(q("[data-half='r']"), { xPercent: 104, scaleX: 0.55, skewY: -3, duration: 1.9, ease: "power3.inOut" }, 0.4);
+      // The cloth eases itself, rail first and hem after. It ends exactly where the hero's own curtains hang.
+      tl.to(cloth.current, { open: 1, duration: 2.7, ease: "none" }, 0.2).to(el, { opacity: 0, duration: 0.35, ease: "none" }, 2.9);
     } else if (template === "loom") {
       tl.to(q("[data-strip='down']"), { yPercent: 102, duration: 1.1, ease: "power3.inOut", stagger: 0.07 }, 0.3)
         .to(q("[data-strip='up']"), { yPercent: -102, duration: 1.1, ease: "power3.inOut", stagger: 0.07 }, 0.36);
@@ -81,19 +86,15 @@ export function EventOpening({
       aria-label={`Invitation from ${event.celebrantNames}`}
     >
       {template === "velvet" && (
-        <>
-          <div className="ev-drape ev-drape-l" data-half="l" />
-          <div className="ev-drape ev-drape-r" data-half="r" />
-          <div className="ev-valance" data-valance />
-        </>
+        <Curtain side="both" drive={cloth} className="absolute inset-0" />
       )}
       {template === "loom" && <Weave id="open" strips={9} className="absolute inset-0" />}
       {template === "mihrab" && (
         <div className="ev-doors" data-doors>
           {(["l", "r"] as const).map((side) => (
             <div key={side} className="ev-door" data-door={side}>
-              <StarLattice className="ev-door-lattice" cols={4} rows={8} />
-              <ArchOutline className="ev-door-arch" />
+              <FramePattern className="ev-door-lattice" cols={4} rows={8} />
+              <FrameLines className="ev-door-arch" />
             </div>
           ))}
         </div>
@@ -110,6 +111,7 @@ export function EventOpening({
         </>
       )}
 
+      <button type="button" autoFocus={!still} onClick={open} aria-label="Open the invitation" className="ev-open-tap" />
       {corner && <div className="absolute left-4 top-4 z-10">{corner}</div>}
 
       <div className="ev-open-copy">
@@ -120,12 +122,10 @@ export function EventOpening({
           <br />
           {dateLabel}, {event.city}
         </p>
-        <div data-open-copy>
-          <button type="button" autoFocus onClick={open} className="ev-open-btn">
-            Open the invitation
-          </button>
-          {hasMusic && <p className="mt-4 text-sm opacity-75">Music plays when it opens</p>}
-        </div>
+        <p data-open-copy className="ev-open-hint">
+          Tap anywhere to open
+          {hasMusic && <span>Music will play</span>}
+        </p>
       </div>
     </div>
   );
