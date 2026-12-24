@@ -1,3 +1,4 @@
+import { colourName, normalizeHex } from "@/lib/theme-engine";
 import { NextResponse } from "next/server";
 import { canManageEvent, getCurrentSession, isEventOwner, requireHostApi } from "@/lib/auth";
 import { getTierEntitlements } from "@/lib/plan-tiers";
@@ -199,6 +200,19 @@ export async function PATCH(
 
     if ("design" in body) {
       body.design = { ...sanitizeDesign(body.design), oldSlugs: existing.event.design?.oldSlugs };
+    }
+    // The colours guests are asked to wear follow the event's two colours
+    if ((body.primaryColor || body.secondaryColor) && !body.colorSwatches) {
+      const now = existing.event;
+      const pair = [
+        normalizeHex(String(body.primaryColor || ""), now.primaryColor),
+        normalizeHex(String(body.secondaryColor || ""), now.secondaryColor),
+      ];
+      body.primaryColor = pair[0];
+      body.secondaryColor = pair[1];
+      body.colorSwatches = now.colorSwatches.map((sw, i) =>
+        i < 2 && sw.hex.toUpperCase() !== pair[i] ? { ...sw, hex: pair[i], colorName: colourName(pair[i]) } : sw
+      );
     }
     if ("eventDate" in body && Number.isNaN(Date.parse(String(body.eventDate)))) {
       return NextResponse.json({ error: "Choose a valid event date and time." }, { status: 400 });

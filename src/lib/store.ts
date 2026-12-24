@@ -2,7 +2,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import crypto from "node:crypto";
 import { createSeedDatabase, type SeedDatabaseShape } from "./seed-data";
-import { normalizeHex } from "./theme-engine";
+import { colourName, normalizeHex } from "./theme-engine";
 import {
   generateVerificationCode,
   hashPassword,
@@ -818,12 +818,12 @@ export async function createEvent(input: {
     colorSwatches: [
       {
         label: input.eventType === "wedding" ? "Bride's Family" : "Primary Colour",
-        colorName: input.primaryColorName?.trim() || primaryColor,
+        colorName: input.primaryColorName?.trim() || colourName(primaryColor),
         hex: primaryColor,
       },
       {
         label: input.eventType === "wedding" ? "Groom's Family" : "Second Colour",
-        colorName: input.secondaryColorName?.trim() || secondaryColor,
+        colorName: input.secondaryColorName?.trim() || colourName(secondaryColor),
         hex: secondaryColor,
       },
     ],
