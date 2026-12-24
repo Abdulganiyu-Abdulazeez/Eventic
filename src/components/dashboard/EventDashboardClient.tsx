@@ -1287,7 +1287,7 @@ export function EventDashboardClient({
                 Your two colours
               </h2>
               <p className="mt-1 text-[13px]" style={{ color: palette.muted }}>
-                Slide each bar to the colour you want. This dashboard and your guest site change with it.
+                Type your colour codes or slide the bars. This dashboard and your guest site change with them.
               </p>
 
               <div className="mt-5">

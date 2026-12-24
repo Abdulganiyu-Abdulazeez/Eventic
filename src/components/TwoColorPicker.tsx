@@ -177,38 +177,55 @@ export function TwoColorPicker({
   return (
     <div className="cp" data-look={Boolean(look)}>
       <div className="cp-main">
+        <fieldset className="cp-codes">
+          <legend>Type your colour codes</legend>
+          <p id={`${id}how`}>Six letters or numbers, with or without the #. We use that exact colour.</p>
+          <div>
+            {([0, 1] as Which[]).map((i) => (
+              <div key={i}>
+                <label htmlFor={`${id}${i}`}>{LABEL[i]}</label>
+                <span className="cp-code" data-bad={unknown === i}>
+                  <span className="cp-chip" style={{ background: colours[i].hex }} aria-hidden="true" />
+                  <span aria-hidden="true">#</span>
+                  <input
+                    id={`${id}${i}`}
+                    value={typing?.i === i ? typing.text : colours[i].hex.slice(1)}
+                    onFocus={(e) => e.currentTarget.select()}
+                    onChange={(e) => type(i, e.target.value.replace(/^[\s#]+/, ""))}
+                    onBlur={() => finish(i)}
+                    onKeyDown={(e) => {
+                      if (e.key !== "Enter") return;
+                      e.preventDefault();
+                      finish(i);
+                    }}
+                    placeholder={i ? "C8A044" : "AF390A"}
+                    aria-describedby={unknown === i ? `${id}bad` : `${id}how`}
+                    aria-invalid={unknown === i}
+                    maxLength={24}
+                    spellCheck={false}
+                    autoComplete="off"
+                    autoCapitalize="characters"
+                  />
+                </span>
+              </div>
+            ))}
+          </div>
+          {unknown !== null && (
+            <p id={`${id}bad`} className="cp-bad" role="alert">
+              That code is not complete, so we kept your last colour. A full code looks like C8A044.
+            </p>
+          )}
+        </fieldset>
+        <p className="cp-or">Or slide to a colour</p>
         {([0, 1] as Which[]).map((i) => {
           const c = colours[i];
           return (
             <div key={i}>
-              <div className="cp-top">
-                <label htmlFor={`${id}${i}`}>
-                  <b>{LABEL[i]}</b>
-                  <small>{colourName(c.hex)}</small>
-                </label>
-                <input
-                  id={`${id}${i}`}
-                  value={typing?.i === i ? typing.text : c.hex}
-                  onFocus={(e) => e.currentTarget.select()}
-                  onChange={(e) => type(i, e.target.value)}
-                  onBlur={() => finish(i)}
-                  onKeyDown={(e) => {
-                    if (e.key !== "Enter") return;
-                    e.preventDefault();
-                    finish(i);
-                  }}
-                  maxLength={24}
-                  spellCheck={false}
-                  autoComplete="off"
-                  autoCapitalize="off"
-                />
-              </div>
+              <p className="cp-top">
+                <b>{LABEL[i]}</b>
+                <span>{colourName(c.hex)}</span>
+              </p>
               <ColourBar label={LABEL[i]} value={c} onSlide={(at) => set(i, { at, hex: barColour(at) })} />
-              {unknown === i && (
-                <p className="cp-bad" role="alert">
-                  We don&apos;t know that one. Try gold, or a code like #C8A044.
-                </p>
-              )}
             </div>
           );
         })}

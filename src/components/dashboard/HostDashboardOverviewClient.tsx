@@ -1007,7 +1007,7 @@ export function HostDashboardOverviewClient({
                     className="block text-[13px] font-bold"
                     style={{ color: palette.muted }}
                   >
-                    Your two colours. Slide each bar to the one you want
+                    Your two colours
                   </label>
                   <div className="mt-2">
                     <TwoColorPicker
