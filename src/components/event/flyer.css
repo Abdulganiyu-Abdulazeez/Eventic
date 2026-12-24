@@ -1,0 +1,46 @@
+.fl { position: relative; container-type: size; overflow: hidden; background: var(--ui-rich); color: var(--ui-ink); isolation: isolate; }
+.fl[data-look="1"] { background: var(--ui-deep); }
+.fl[data-look="2"] { background: var(--ui-alt); }
+.fl[data-look="3"] { background: var(--ui-panel); }
+.fl-fill { position: absolute; inset: 0; }
+.fl-copy { position: absolute; inset: 0; z-index: 2; display: grid; align-content: center; justify-items: center; gap: 2.6cqh; text-align: center; }
+.fl-main { display: grid; font-size: calc(var(--fl-main) * var(--fl-k, 1)); line-height: 1.02; color: var(--ui-accent); }
+.fl-main span { white-space: nowrap; }
+.fl-top, .fl-foot { max-width: 74cqw; font-size: clamp(0.72rem, min(5.4cqw, 4.4cqh), 1.5rem); line-height: 1.35; text-wrap: balance; }
+/* Behind the Velvet hero: the names own the lower part, so the flyer keeps to the top. */
+.fl[data-shape="full"] .fl-copy { align-content: start; gap: 0.6cqh; padding-top: 6rem; }
+.fl[data-shape="full"] .fl-foot { display: none; }
+@container (min-aspect-ratio: 6 / 5) { .fl[data-shape="full"] .fl-main { --fl-k: 1.9; } }
+.fl[data-shape="arch"] .fl-copy { padding-top: 24cqh; }
+.fl[data-shape="oval"] .fl-copy > * { max-width: 72cqw; }
+
+.fl[data-t="velvet"] .fl-main { font-family: "Bodoni Moda", serif; font-variation-settings: "opsz" 40; letter-spacing: -0.03em; }
+.fl[data-t="loom"] .fl-main { font-family: "Anybody", "Arial Black", sans-serif; font-weight: 850; font-variation-settings: "wdth" 118; text-transform: uppercase; letter-spacing: -0.03em; line-height: 0.95; }
+.fl[data-t="mihrab"] .fl-main { font-family: "El Messiri", serif; font-weight: 600; line-height: 1.12; }
+.fl[data-t="garden"] .fl-main { font-family: "Cormorant Upright", serif; font-weight: 500; line-height: 0.94; }
+.fl[data-t="carnival"] .fl-main { font-family: "Bagel Fat One", sans-serif; line-height: 0.98; }
+
+.fl-folds { position: absolute; inset: 0; background:
+  radial-gradient(70% 55% at 50% 32%, transparent, rgb(0 0 0 / 0.62)),
+  repeating-linear-gradient(90deg, rgb(0 0 0 / 0.42) 0, transparent 2.6cqw, rgb(255 255 255 / 0.13) 4cqw, transparent 5.6cqw, rgb(0 0 0 / 0.38) 8cqw); }
+.fl[data-look="1"] .fl-folds, .fl[data-look="3"] .fl-folds { background: radial-gradient(60% 60% at 50% 30%, var(--ui-rich), transparent), repeating-radial-gradient(circle at 50% 108%, transparent 0 5cqw, rgb(255 255 255 / 0.045) 5cqw 5.4cqw); }
+.fl-cloth { position: absolute; inset: 0; margin: auto; width: 88cqw; height: 66cqh; background: var(--ui-deep); outline: 2px dashed color-mix(in srgb, var(--ui-accent) 65%, transparent); outline-offset: -9px; }
+.fl[data-look="1"] .fl-cloth, .fl[data-look="3"] .fl-cloth { width: 100%; height: 56cqh; }
+.fl-lattice { position: absolute; inset: -4%; width: 108%; height: 108%; color: var(--ui-accent); opacity: 0.24; -webkit-mask-image: radial-gradient(farthest-side, transparent 38%, #000); mask-image: radial-gradient(farthest-side, transparent 38%, #000); }
+.fl .fl-lantern { position: absolute; z-index: 1; }
+.fl:not([data-shape="arch"]) .fl-lantern { display: none; }
+.fl-glow { position: absolute; inset: 0; background: radial-gradient(58% 48% at 50% 46%, color-mix(in srgb, var(--ui-accent) 26%, transparent), transparent); }
+.fl .fl-vine { position: absolute; top: -20px; width: 92px; opacity: 0.75; }
+.fl .fl-vine-l { left: -34px; }
+.fl .fl-vine-r { right: -34px; }
+.fl-rays { position: absolute; inset: -60%; background: repeating-conic-gradient(from 0deg at 50% 52%, rgb(255 255 255 / 0.09) 0 9deg, transparent 9deg 18deg); }
+.fl .fl-burst { position: absolute; inset: 0; margin: auto; width: min(108cqw, 96cqh); height: min(108cqw, 96cqh); color: var(--ui-deep); }
+.fl .ev-bunting { position: absolute; inset: 0 0 auto; height: min(20cqh, 90px); z-index: 1; }
+
+.fl-whole { position: relative; overflow: hidden; }
+.fl-whole > .fl { position: absolute; inset: 0; }
+.fl-whole-img { position: absolute !important; inset: 6%; z-index: 2; background: none !important; }
+.fl-whole[data-shape="full"] .fl-whole-img { inset: 5.4rem 12% 44%; }
+.fl-whole[data-shape="arch"] .fl-whole-img { inset: 25% 12% 5%; }
+.fl-whole[data-shape="oval"] .fl-whole-img { inset: 15% 17%; }
+.ev-hero-velvet .ev-hero-actions, .ev-hero-mihrab .ev-hero-actions { justify-content: center; }
