@@ -18,7 +18,7 @@ export async function generateMetadata({
   }
   return {
     title: `${bundle.event.title} (${bundle.event.hashtag}) — Eventic`,
-    description: `${bundle.event.subtitle} at ${bundle.event.venueName}, ${bundle.event.city}. Book your slot, explore the gift registry, send cash gifts, or book your event outfit.`,
+    description: `${bundle.event.subtitle} at ${bundle.event.venueName}, ${bundle.event.city}. Book your slot, see the programme and gift list, or book your event outfit.`,
   };
 }
 
