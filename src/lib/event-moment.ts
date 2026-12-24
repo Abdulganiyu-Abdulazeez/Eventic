@@ -1,5 +1,5 @@
 import { EVENT_TIME_ZONE } from "./event-design";
-import type { EventRecord, EventType } from "./types";
+import type { EventRecord, EventType, ScheduleItem } from "./types";
 
 /** Where we are around the event: still coming, happening today, or gone by. */
 export type Moment = "before" | "day" | "after";
@@ -19,37 +19,55 @@ export function momentOf(eventDate: string, now: number): Moment {
   return now < start ? "before" : "after";
 }
 
-/** What the page says when the hosts have not written their own words. */
+/** Leaves no doubt about whether the event is coming, happening or over. */
+function momentTitle(event: EventRecord, moment: Moment): string {
+  const name = event.celebrantNames.trim();
+  const own = name.endsWith("s") ? `${name}’` : `${name}’s`;
+  const what: Record<EventType, string> = {
+    wedding: "our wedding",
+    birthday: name ? `${own} birthday` : "the birthday",
+    graduation: name ? `${own} graduation` : "the graduation",
+    anniversary: "our anniversary",
+    naming: "the naming ceremony",
+    other: "our celebration",
+  };
+  const it = what[event.eventType] ?? what.other;
+  if (moment === "before") return `You are invited to ${it}`;
+  if (moment === "after") return `Thank you for coming to ${it}`;
+  return event.eventType === "wedding" ? "Today is our wedding day" : `Today is ${it}`;
+}
+
+/** What the page says under the title when the hosts have not written their own words. */
 export const MOMENT_WORDS: Record<EventType, Record<Moment, string>> = {
   wedding: {
-    before: "Soon we begin a new life together, and we want you beside us when it starts.",
-    day: "Today we say yes. Come hungry, come ready to dance, and keep us in your prayers.",
-    after: "We are married! We will be telling stories about this day, and about you, for years.",
+    before: "We are about to begin a new life together, and we want you beside us when it starts. Save your seat, pick your outfit and come ready to celebrate.",
+    day: "The day we prayed for is here. Come hungry, come happy, and keep us in your prayers as we say yes.",
+    after: "You dressed up, you travelled, you prayed for us and you celebrated with us. We are married now, and you are part of how we will always remember it.",
   },
   birthday: {
-    before: "Another year is almost here, and it will not feel complete without you.",
-    day: "Today we celebrate life. Bring your joy, the cake is waiting.",
-    after: "The cake is finished but the joy is not. You made this birthday one to remember.",
+    before: "Another year is almost here, and it will not feel complete without you. Save your seat and come ready to celebrate.",
+    day: "The cake is waiting and so are we. Bring your joy, and come as early as you can.",
+    after: "You came, you laughed and you made the day feel special. Thank you for every gift, every prayer and every photo.",
   },
   graduation: {
-    before: "The long nights are nearly over. Come and share the moment it all pays off.",
-    day: "Today the hard work gets its applause. Come and make some noise.",
-    after: "The gown is back in its bag. What stays is the memory of everyone who came to cheer.",
+    before: "The long nights are nearly over. Come and share the moment all that hard work pays off.",
+    day: "Years of reading end today. Come and make some noise when the name is called.",
+    after: "The gown is back in its bag, but we still remember who came to cheer. Thank you for every prayer that led here.",
   },
   anniversary: {
     before: "The years went by fast. Come and help us celebrate every one of them.",
-    day: "Today we celebrate all the years, and we would still choose each other.",
-    after: "One more beautiful memory to add to all the years. We loved sharing it with you.",
+    day: "After all these years we would still choose each other. Come and celebrate that with us.",
+    after: "You gave us one more beautiful memory to add to all the years. Thank you for sharing it with us.",
   },
   naming: {
-    before: "A new name is coming, and we want you there to hear it.",
-    day: "Today our little one gets a name. Come and be among the first to say it.",
+    before: "Our little one is getting a name, and we want you there to hear it and pray with us.",
+    day: "Come and be among the first to say our little one’s name, and to pray over it.",
     after: "The name has been given. Keep saying it, and keep our little one in your prayers.",
   },
   other: {
     before: "The day is almost here, and we have kept a place for you.",
-    day: "Today is the day. Come in, find your people and enjoy every moment.",
-    after: "The day has passed, but we are still smiling because of you.",
+    day: "The day is here. Come in, find your people and enjoy every moment.",
+    after: "The day has passed, but we are still smiling because you were there.",
   },
 };
 
@@ -70,9 +88,41 @@ export function ownWords(event: EventRecord): Record<Moment, string> {
   };
 }
 
-export function momentWords(event: EventRecord, moment: Moment): { text: string; from: string } {
+/** "3:15 PM" or "15:15" as minutes from midnight. */
+export function minutesOf(label: string): number | null {
+  const m = /^\s*(\d{1,2})(?:[:.](\d{2}))?\s*(am|pm)?/i.exec(label);
+  if (!m || (!m[2] && !m[3])) return null;
+  const h = Number(m[1]);
+  if (h > 23) return null;
+  return ((m[3] ? h % 12 : h) + (m[3]?.toLowerCase() === "pm" ? 12 : 0)) * 60 + Number(m[2] ?? 0);
+}
+
+/** What is on now and next. Only knows once the event day has really come. */
+export function programmeNow(
+  event: EventRecord,
+  schedule: ScheduleItem[],
+  now: number
+): { now?: ScheduleItem; next?: ScheduleItem } {
+  if (momentOf(event.eventDate, now) !== "day") return { next: schedule[0] };
+  const [h, m] = new Date(now)
+    .toLocaleTimeString("en-GB", { timeZone: EVENT_TIME_ZONE, hour: "2-digit", minute: "2-digit" })
+    .split(":")
+    .map(Number);
+  const late = dayOf(now) !== dayOf(new Date(event.eventDate).getTime());
+  const at = h * 60 + m + (late ? 1440 : 0);
+  const timed = schedule.flatMap((item) => {
+    const t = minutesOf(item.timeLabel);
+    return t === null ? [] : [{ item, t }];
+  });
+  if (!timed.length) return { next: schedule[0] };
+  timed.sort((a, b) => a.t - b.t);
+  return { now: timed.filter((x) => x.t <= at).pop()?.item, next: timed.find((x) => x.t > at)?.item };
+}
+
+export function momentWords(event: EventRecord, moment: Moment): { title: string; text: string; from: string } {
   const own = ownWords(event)[moment];
   return {
+    title: momentTitle(event, moment),
     text: own || (MOMENT_WORDS[event.eventType] ?? MOMENT_WORDS.other)[moment],
     // A source such as a verse belongs to the first message only
     from: (own && moment === "before" && event.prayerOrQuote?.source) || event.celebrantNames,

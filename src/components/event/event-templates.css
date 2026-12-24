@@ -48,9 +48,9 @@
 .ev-btn-ghost { background: color-mix(in srgb, var(--ui-deep) 45%, transparent); color: var(--ui-ink); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--ui-ink) 55%, transparent); }
 .ev[data-template="carnival"] .ev-btn:not(.ev-btn-ghost) { box-shadow: 0 5px 0 color-mix(in srgb, var(--ui-accent) 55%, #000); }
 
-.ev input:not([type="checkbox"]), .ev select, .ev textarea { background: color-mix(in srgb, var(--ui-deep) 55%, transparent); color: var(--ui-ink); font-size: 16px; border-radius: min(var(--r-in, 14px), 14px); transition: box-shadow 160ms ease; }
-.ev[data-template="loom"] :is(input, select, textarea) { --r-in: 0px; }
-.ev :is(input, select, textarea):focus-visible { outline: none; box-shadow: 0 0 0 2px var(--ui-accent); }
+.ev input:not([type="checkbox"]), .ev .mk-pick, .ev textarea { background: color-mix(in srgb, var(--ui-deep) 55%, transparent); color: var(--ui-ink); font-size: 16px; border-radius: min(var(--r-in, 14px), 14px); transition: box-shadow 160ms ease; }
+.ev[data-template="loom"] :is(input, .mk-pick, textarea) { --r-in: 0px; }
+.ev :is(input, .mk-pick, textarea):focus-visible { outline: none; box-shadow: 0 0 0 2px var(--ui-accent); }
 .ev ::placeholder { color: color-mix(in srgb, var(--ui-muted) 75%, transparent); }
 .ev-field { display: block; }
 .ev-field > span { display: block; margin-bottom: 0.4rem; font-weight: 600; font-size: 0.92em; color: var(--ui-muted); }
@@ -264,12 +264,21 @@ html:has(.ev[data-embed]) { scrollbar-width: none; }
 .ev-stack time { font-family: var(--display); font-size: clamp(2.6rem, 7vw, 5rem); line-height: 1; }
 
 /* ---- Welcome note ---- */
-.ev-welcome { text-align: center; }
-.ev-welcome blockquote { font-family: var(--display); font-weight: var(--hw); font-size: clamp(1.7rem, 4.4vw, 3.5rem); line-height: 1.2; text-wrap: balance; max-width: 22ch; max-width: min(1000px, 100%); margin-inline: auto; }
-.ev-welcome p { margin-top: 1.4rem; color: var(--ui-accent); font-weight: 600; }
-.ev-welcome .ev-btn { margin-top: 2rem; }
-.ev[data-template="loom"] .ev-welcome { text-align: left; }
-.ev[data-template="loom"] .ev-welcome blockquote { font-size: clamp(1.4rem, 2.7vw, 2.3rem); font-weight: 600; font-stretch: 100%; }
+.ev-welcome { display: grid; gap: clamp(2.4rem, 5vw, 5rem); align-items: center; }
+@media (min-width: 900px) { .ev-welcome { grid-template-columns: 1.1fr 1fr; } }
+.ev-welcome h2 { font-family: var(--display); font-weight: var(--hw); font-size: clamp(2.3rem, 5.4vw, 4.4rem); line-height: 1.2; text-wrap: balance; }
+.ev-welcome-say { margin-top: 1.4rem; max-width: 46ch; font-size: clamp(1.1rem, 1.5vw, 1.3rem); line-height: 1.6; white-space: pre-line; overflow-wrap: anywhere; }
+.ev-welcome-from { margin-top: 1rem; color: var(--ui-accent); font-weight: 600; }
+.ev-welcome .ev-btn { margin-top: 1.9rem; }
+.ev-welcome dl { padding: 0.5rem clamp(1.2rem, 2.6vw, 2rem); }
+.ev-welcome dl > div { padding: 1.3rem 0; }
+.ev-welcome dl > div + div { border-top: 1px solid var(--ui-line); }
+.ev-welcome dt { color: var(--ui-muted); font-weight: 600; }
+.ev-welcome dd b { display: block; margin-top: 0.25rem; font-family: var(--display); font-weight: var(--hw); font-size: clamp(1.3rem, 2vw, 1.65rem); line-height: 1.25; overflow-wrap: anywhere; }
+.ev-welcome dd p { margin-top: 0.35rem; line-height: 1.5; }
+.ev-welcome-go { display: inline-flex; align-items: center; min-height: 44px; font-weight: 650; color: var(--ui-accent); text-decoration: underline; text-underline-offset: 5px; cursor: pointer; }
+.ev-welcome-dots { display: flex; gap: 0.5rem; margin-top: 0.8rem; }
+.ev-welcome-dots span { width: 30px; height: 30px; border-radius: 50%; border: 2px solid var(--ui-ink); }
 
 /* ---- Venue ---- */
 .ev-venue { position: relative; overflow: hidden; padding: clamp(6rem, 14vw, 12rem) 0 clamp(4rem, 8vw, 7rem); isolation: isolate; }

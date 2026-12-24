@@ -57,7 +57,8 @@ import { FlyerArt, MainPicture, PictureOrType } from "./Flyer";
 import { uploadFile } from "@/lib/upload-client";
 import { DuasWall } from "@/components/event/DuasWall";
 import { Heading } from "@/components/event/Heading";
-import { momentOf, momentWords } from "@/lib/event-moment";
+import { momentOf } from "@/lib/event-moment";
+import { Welcome } from "@/components/event/Welcome";
 import { onColours } from "@/lib/colour-channel";
 import { applyLook, type Preview } from "@/lib/showcase";
 import { useDemoTour } from "@/components/event/useDemoTour";
@@ -66,6 +67,7 @@ import {
   Magnetic,
   OriginDialog,
   OriginMenu,
+  PickMenu,
   ProgressButton,
   SkeletonImage,
   SquashToggle,
@@ -81,6 +83,12 @@ import "@/components/event/event-scenes.css";
 const GIFT_TABS: PillItem<"wishlist" | "cash">[] = [
   { id: "wishlist", label: "Gift list" },
   { id: "cash", label: "Contribute" },
+];
+const GIFT_SORTS = [
+  { value: "featured", label: "Featured" },
+  { value: "available", label: "Available first" },
+  { value: "price_asc", label: "Lowest price" },
+  { value: "price_desc", label: "Highest price" },
 ];
 const CASH_TABS: PillItem<"instant_pay" | "pledge">[] = [
   { id: "instant_pay", label: "Pay now" },
@@ -233,7 +241,6 @@ export function PublicEventSite({
     return () => clearInterval(t);
   }, [bundle.event.eventDate]);
   const moment = preview.when ?? clock;
-  const words = momentWords(bundle.event, moment);
   const domes = design.tradition === "muslim";
   const rootRef = useRef<HTMLDivElement>(null);
   const [entered, setEntered] = useState(!curtainOpen);
@@ -944,22 +951,26 @@ export function PublicEventSite({
     welcome: (
       <section id="welcome" className="ev-sec">
         {template === "velvet" && <VelvetWall />}
-        <div className="ev-wrap ev-welcome">
-          <blockquote key={words.text} data-headline>
-            {words.text}
-          </blockquote>
-          <p>{words.from}</p>
-          {moment === "day" && (
-            <a href="#when" className="ev-btn mk-press">
-              Find the venue
-            </a>
-          )}
-          {moment === "after" && showDuas && (
-            <a href="#duas" className="ev-btn mk-press">
-              {`Leave a ${WALL_COPY[design.wallWord].one}`}
-            </a>
-          )}
-        </div>
+        <Welcome
+          bundle={bundle}
+          moment={moment}
+          wall={WALL_COPY[design.wallWord]}
+          date={formattedDate}
+          time={formattedTime}
+          seatsLeft={remainingSlots}
+          show={{
+            seats: showRsvp,
+            attire: showDressCode,
+            directions: showDirections,
+            schedule: showSchedule,
+            contacts: showContacts,
+            duas: showDuas,
+            gifts: showGifts,
+            cash: showCash,
+          }}
+          onCalendar={handleDownloadIcs}
+          onGifts={openGiftPanel}
+        />
       </section>
     ),
     when: (
@@ -1182,17 +1193,15 @@ export function PublicEventSite({
                   <span style={{ color: palette.accent }}>{availableWishlistCount}</span> of{" "}
                   {totalWishlistCount} wishlist items available
                 </p>
-                <select
+                <PickMenu
+                  label="Sort gifts"
+                  prefix="Sort by"
                   value={giftSort}
-                  onChange={(e) => setGiftSort(e.target.value as typeof giftSort)}
-                  className="rounded-full border bg-transparent px-3 py-1.5 text-xs font-semibold outline-none"
+                  options={GIFT_SORTS}
+                  onChange={(v) => setGiftSort(v as typeof giftSort)}
+                  className="rounded-full border px-4 text-sm font-semibold"
                   style={{ borderColor: palette.border }}
-                >
-                  <option value="featured">Sort: Featured</option>
-                  <option value="available">Sort: Available first</option>
-                  <option value="price_asc">Price: Low to High</option>
-                  <option value="price_desc">Price: High to Low</option>
-                </select>
+                />
               </div>
 
               {template === "mihrab" && <FrameDefs />}
@@ -1536,33 +1545,25 @@ export function PublicEventSite({
                   </div>
                   <div>
                     <label className="text-sm font-semibold">Seats</label>
-                    <select
-                      value={rsvpCount}
-                      onChange={(e) => setRsvpCount(Number(e.target.value))}
-                      className="mt-1 w-full rounded-xl border px-3 py-2.5 text-sm outline-none"
+                    <PickMenu
+                      label="Seats"
+                      value={String(rsvpCount)}
+                      options={[1, 2, 3, 4, 5, 6].map((n) => ({ value: String(n), label: `${n} ${n === 1 ? "seat" : "seats"}` }))}
+                      onChange={(v) => setRsvpCount(Number(v))}
+                      className="mt-1 w-full rounded-xl border px-3 py-2.5 text-sm"
                       style={{ borderColor: palette.border }}
-                    >
-                      {[1, 2, 3, 4, 5, 6].map((n) => (
-                        <option key={n} value={n}>
-                          {n} {n === 1 ? "Seat" : "Seats"}
-                        </option>
-                      ))}
-                    </select>
+                    />
                   </div>
                   <div>
                     <label className="text-sm font-semibold">Guest Group</label>
-                    <select
+                    <PickMenu
+                      label="Guest group"
                       value={rsvpSide}
-                      onChange={(e) => setRsvpSide(e.target.value)}
-                      className="mt-1 w-full rounded-xl border px-3 py-2.5 text-sm outline-none"
+                      options={guestGroups.map((g) => ({ value: g, label: g }))}
+                      onChange={setRsvpSide}
+                      className="mt-1 w-full rounded-xl border px-3 py-2.5 text-sm"
                       style={{ borderColor: palette.border }}
-                    >
-                      {guestGroups.map((grp) => (
-                        <option key={grp} value={grp}>
-                          {grp}
-                        </option>
-                      ))}
-                    </select>
+                    />
                   </div>
                 </div>
 
@@ -2175,18 +2176,14 @@ export function PublicEventSite({
               <div className="grid grid-cols-3 gap-2">
                 <div className="col-span-2">
                   <label className="text-sm font-bold">Option / Size</label>
-                  <select
+                  <PickMenu
+                    label="Option or size"
                     value={outfitSize}
-                    onChange={(e) => setOutfitSize(e.target.value)}
+                    options={selectedOutfit.availableSizes.map((z) => ({ value: z, label: z }))}
+                    onChange={setOutfitSize}
                     className="mt-1 w-full rounded-xl border px-3 py-2.5 text-sm font-semibold"
                     style={{ borderColor: palette.border }}
-                  >
-                    {selectedOutfit.availableSizes.map((s) => (
-                      <option key={s} value={s}>
-                        {s}
-                      </option>
-                    ))}
-                  </select>
+                  />
                 </div>
                 <div>
                   <label className="text-sm font-bold">Qty</label>
