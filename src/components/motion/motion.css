@@ -1,0 +1,300 @@
+@property --pl { syntax: "<length>"; inherits: true; initial-value: 0px; }
+@property --pr { syntax: "<length>"; inherits: true; initial-value: 0px; }
+@property --pt { syntax: "<length>"; inherits: true; initial-value: 0px; }
+@property --pb { syntax: "<length>"; inherits: true; initial-value: 0px; }
+@property --sweep { syntax: "<percentage>"; inherits: true; initial-value: 0%; }
+
+:root {
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+/* 1. Toggle squash */
+.mk-toggle {
+  position: relative;
+  flex: none;
+  width: 52px;
+  height: 30px;
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--ui-ink, #22130c) 20%, transparent);
+  transition: background-color 220ms ease;
+  cursor: pointer;
+}
+.mk-toggle[aria-checked="true"] { background: var(--ui-accent, #af390a); }
+.mk-toggle:disabled { opacity: 0.55; cursor: default; }
+.mk-toggle i {
+  position: absolute;
+  left: 4px;
+  top: 4px;
+  width: 22px;
+  height: 22px;
+  border-radius: 99px;
+  background: var(--ui-ink, #fff);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.35);
+}
+.mk-toggle[aria-checked="true"] i { background: var(--ui-on-accent, #fff); transform: translateX(22px); }
+
+/* 2. Hold to confirm */
+.mk-hold {
+  position: relative;
+  overflow: hidden;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: transform 160ms var(--ease-out);
+}
+.mk-hold:active { transform: scale(0.97); }
+.mk-hold > .mk-hold-fill {
+  position: absolute;
+  inset: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: inherit;
+  background: #d92d3a;
+  color: #fff;
+  clip-path: inset(0 100% 0 0);
+  transition: clip-path 260ms var(--ease-out);
+}
+.mk-hold[data-holding="true"] > .mk-hold-fill {
+  clip-path: inset(0 0 0 0);
+  transition: clip-path var(--hold, 1100ms) linear;
+}
+
+/* 3. Magnetic */
+.mk-mag { display: inline-flex; will-change: transform; }
+.mag-label { display: inline-flex; align-items: center; gap: 0.5em; }
+
+/* 4. Tab pill glide */
+.mk-tabs { position: relative; display: flex; width: fit-content; max-width: 100%; isolation: isolate; }
+.mk-tabs[data-axis="y"] { flex-direction: column; width: auto; }
+.mk-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6em;
+  white-space: nowrap;
+  border-radius: var(--tab-r, 99px);
+  color: var(--ui-muted, #6b4a38);
+  transition: color 180ms ease;
+}
+@media (hover: hover) and (pointer: fine) {
+  .mk-tab:hover { color: var(--ui-ink, #22130c); }
+}
+.mk-tabs-over {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: inherit;
+  flex-wrap: inherit;
+  align-content: inherit;
+  gap: inherit;
+  padding: inherit;
+  pointer-events: none;
+  background: var(--ui-accent, #22130c);
+  clip-path: inset(var(--pt) var(--pr) var(--pb) var(--pl) round var(--tab-r, 99px));
+}
+.mk-tabs-over .mk-tab { color: var(--ui-on-accent, #fff); }
+/* Until scripts load, the active tab carries its own colour */
+.mk-tabs:not([data-ready]) > .mk-tabs-over { visibility: hidden; }
+.mk-tabs:not([data-ready]) > .mk-tab[aria-selected="true"] { background: var(--ui-accent, #22130c); color: var(--ui-on-accent, #fff); }
+.mk-tabs[data-ready="true"] .mk-tabs-over {
+  transition: --pl var(--dl, 200ms) var(--ease-out), --pr var(--dr, 200ms) var(--ease-out),
+    --pt var(--dt, 200ms) var(--ease-out), --pb var(--db, 200ms) var(--ease-out);
+}
+
+/* 5. Skeleton handoff: the shimmer band is the edge of the mask that uncovers the content */
+.mk-skel { position: relative; }
+.mk-skel > .mk-skel-ghost {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--ui-ink, #22130c) 11%, transparent);
+}
+.mk-skel > .mk-skel-ghost::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, transparent 30%, color-mix(in srgb, var(--ui-accent, #c8a044) 42%, transparent) 50%, transparent 70%);
+  transform: translateX(-100%);
+  animation: mk-shimmer 1.3s linear infinite;
+}
+@keyframes mk-shimmer { to { transform: translateX(100%); } }
+.mk-skel[data-state="wait"] > .mk-skel-body { opacity: 0; }
+.mk-skel[data-state="hand"] {
+  animation: mk-sweep 800ms var(--ease-in-out) both;
+}
+.mk-skel[data-state="hand"] > .mk-skel-body {
+  -webkit-mask-image: linear-gradient(100deg, #000 calc(var(--sweep) - 18%), transparent var(--sweep));
+  mask-image: linear-gradient(100deg, #000 calc(var(--sweep) - 18%), transparent var(--sweep));
+}
+.mk-skel[data-state="hand"] > .mk-skel-ghost {
+  -webkit-mask-image: linear-gradient(100deg, transparent calc(var(--sweep) - 18%), #000 var(--sweep));
+  mask-image: linear-gradient(100deg, transparent calc(var(--sweep) - 18%), #000 var(--sweep));
+}
+.mk-skel[data-state="hand"] > .mk-skel-ghost::after {
+  animation: none;
+  transform: none;
+  background: linear-gradient(100deg, transparent calc(var(--sweep) - 24%), color-mix(in srgb, var(--ui-accent, #c8a044) 75%, transparent) calc(var(--sweep) - 6%), transparent calc(var(--sweep) + 6%));
+}
+.mk-skel[data-state="done"] > .mk-skel-ghost { display: none; }
+@keyframes mk-sweep { from { --sweep: 0%; } to { --sweep: 122%; } }
+
+/* 6. Button to progress */
+.mk-prog {
+  position: relative;
+  overflow: hidden;
+  clip-path: inset(0 round 99px);
+  transition: clip-path 340ms var(--ease-in-out), transform 160ms var(--ease-out);
+}
+.mk-prog:active { transform: scale(0.97); }
+.mk-prog[data-phase="run"], .mk-prog[data-phase="full"] {
+  clip-path: inset(calc(50% - 5px) 0 round 99px);
+  pointer-events: none;
+}
+.mk-prog > .mk-prog-label {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  transition: opacity 160ms ease;
+}
+.mk-prog:not([data-phase="idle"]) > .mk-prog-label { opacity: 0; }
+.mk-prog > .mk-prog-bar {
+  position: absolute;
+  inset: 0;
+  background: var(--ui-raised, #e8dcc8);
+  opacity: 0;
+  transition: opacity 180ms ease;
+}
+.mk-prog > .mk-prog-bar::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--ui-accent, #af390a);
+  transform: scaleX(0.04);
+  transform-origin: left;
+  transition: transform 300ms var(--ease-out);
+}
+.mk-prog[data-phase="run"] > .mk-prog-bar, .mk-prog[data-phase="full"] > .mk-prog-bar { opacity: 1; }
+.mk-prog[data-phase="run"] > .mk-prog-bar::after { transform: scaleX(0.88); transition: transform 5s cubic-bezier(0.1, 0.7, 0.2, 1); }
+.mk-prog[data-phase="full"] > .mk-prog-bar::after { transform: scaleX(1); }
+.mk-prog > .mk-prog-tick {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  opacity: 0;
+  transform: scale(0.9);
+  transition: opacity 180ms ease, transform 260ms var(--ease-out);
+}
+.mk-prog[data-phase="tick"] > .mk-prog-tick { opacity: 1; transform: none; }
+.mk-prog-tick path { stroke-dasharray: 24; stroke-dashoffset: 24; transition: stroke-dashoffset 320ms var(--ease-out) 90ms; }
+.mk-prog[data-phase="tick"] .mk-prog-tick path { stroke-dashoffset: 0; }
+
+/* 7. Origin-aware menu and dialogs */
+.mk-menu {
+  position: absolute;
+  z-index: 60;
+  min-width: 232px;
+  padding: 6px;
+  border-radius: 20px;
+  background: var(--ui-raised, #fff);
+  color: var(--ui-ink, #22130c);
+  border: 1px solid var(--ui-line, rgb(0 0 0 / 0.1));
+  box-shadow: 0 24px 60px -18px rgb(0 0 0 / 0.6);
+  opacity: 1;
+  transform: none;
+  transition: opacity 150ms var(--ease-out), transform 220ms var(--ease-out);
+}
+@starting-style { .mk-menu { opacity: 0; transform: scale(0.86); } }
+.mk-menu[data-closing="true"] { opacity: 0; transform: scale(0.94); transition-duration: 120ms; }
+.mk-menu [role="menuitem"] {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 11px;
+  padding: 11px 13px;
+  border-radius: 14px;
+  text-align: left;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.mk-menu [role="menuitem"]:focus-visible, .mk-menu [role="menuitem"]:hover {
+  background: color-mix(in srgb, var(--ui-accent, #af390a) 18%, transparent);
+  outline: none;
+}
+.mk-dialog-veil {
+  background: color-mix(in srgb, var(--ui-deep, #1a0b05) 78%, transparent);
+  transition: opacity 220ms ease;
+}
+.mk-dialog { transition: opacity 180ms ease, transform 340ms var(--ease-out); }
+@starting-style {
+  .mk-dialog-veil { opacity: 0; }
+  .mk-dialog { opacity: 0; transform: scale(0.9); }
+}
+
+/* 8. Search expand */
+.mk-search {
+  position: relative;
+  width: min(280px, 100%);
+  height: 42px;
+  clip-path: inset(0 0 0 calc(100% - 42px) round 99px);
+  transition: clip-path 380ms var(--ease-drawer);
+}
+.mk-search[data-open="true"] { clip-path: inset(0 0 0 0 round 99px); }
+.mk-search input {
+  width: 100%;
+  height: 100%;
+  padding: 0 44px 0 44px;
+  border: 0;
+  border-radius: 99px;
+  background: var(--ui-raised, #fff);
+  color: var(--ui-ink, #22130c);
+  font-size: 14px;
+  outline: none;
+}
+.mk-search input::placeholder { color: var(--ui-muted); opacity: 0; transition: opacity 200ms ease 120ms; }
+.mk-search[data-open="true"] input::placeholder { opacity: 1; }
+.mk-search .mk-search-icon {
+  position: absolute;
+  right: 0;
+  top: 0;
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  color: var(--ui-accent, #af390a);
+  transition: transform 380ms var(--ease-drawer);
+}
+.mk-search[data-open="true"] .mk-search-icon { transform: translateX(var(--slide, -238px)); }
+.mk-search .mk-search-x {
+  position: absolute;
+  right: 0;
+  top: 0;
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 160ms ease;
+}
+.mk-search[data-open="true"] .mk-search-x { opacity: 0.8; pointer-events: auto; }
+
+/* 9. Velocity tilt */
+.mk-tilt { touch-action: none; cursor: grab; will-change: transform; user-select: none; -webkit-user-select: none; }
+.mk-tilt:active { cursor: grabbing; }
+
+/* Shared press feedback */
+.mk-press { transition: transform 160ms var(--ease-out), background-color 180ms ease, opacity 180ms ease, border-color 180ms ease; }
+.mk-press:active { transform: scale(0.97); }
+
+@media (prefers-reduced-motion: reduce) {
+  .mk-tabs[data-ready="true"] .mk-tabs-over, .mk-search, .mk-search .mk-search-icon, .mk-dialog { transition: none; }
+  .mk-menu { transition: opacity 150ms ease; transform: none !important; }
+  .mk-skel[data-state="hand"] { animation-duration: 1ms; }
+  .mk-skel > .mk-skel-ghost::after { animation: none; }
+  .mk-press:active, .mk-prog:active, .mk-hold:active { transform: none; }
+}
