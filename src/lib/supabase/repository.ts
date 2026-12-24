@@ -4,6 +4,15 @@ import { createClient as createCookieServerClient } from "@/lib/supabase/server"
 import { normalizeHex } from "@/lib/theme-engine";
 import { isSafeSlug } from "@/lib/security";
 
+/**
+ * Private event columns (payout, payment, discount and contact details) are readable with the
+ * secret key only. Without it, as on preview deployments, ask for the public ones (migration 14).
+ */
+const EVENT_COLUMNS: string =
+  process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY
+    ? "*"
+    : "id,host_id,slug,hashtag,event_type,title,subtitle,celebrant_names,tagline,hero_image_url,venue_image_url,audio_url,event_date,event_end_time,city,venue_name,venue_address,map_url,public_transport_directions,dress_code_title,dress_code_note,primary_color,secondary_color,color_swatches,prayer_or_quote,rsvp_deadline,guest_capacity,enable_welcome_curtain,enable_custom_gifts,enable_cash_gifts,enable_outfit_booking,enable_directions,enable_schedule,enable_dress_code,enable_gifts,enable_rsvp,enable_wishes,enable_contacts,plan_tier,payment_status,is_published,is_demo,design,created_at,updated_at";
+
 async function getDbClient() {
   if (process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY) {
     return createServiceClient();
@@ -531,7 +540,7 @@ export async function sbListEvents(): Promise<FullEventBundle[] | null> {
   if (!sb) return null;
   const { data, error } = await sb
     .from("events")
-    .select("*")
+    .select<string, Row>(EVENT_COLUMNS)
     .order("created_at", { ascending: false });
   if (error || !data) return null;
   return Promise.all(data.map((row) => hydrateBundle(row as Row)));
@@ -547,7 +556,7 @@ export async function sbGetEventBySlug(
   if (!clean || !isSafeSlug(clean)) return null;
   const { data, error } = await sb
     .from("events")
-    .select("*")
+    .select<string, Row>(EVENT_COLUMNS)
     .or(`slug.ilike.${clean},hashtag.ilike.#${clean},hashtag.ilike.${clean}`)
     .limit(1)
     .maybeSingle();
@@ -557,7 +566,7 @@ export async function sbGetEventBySlug(
   // A link this event used before the host changed it
   const { data: moved } = await sb
     .from("events")
-    .select("*")
+    .select<string, Row>(EVENT_COLUMNS)
     .contains("design", { oldSlugs: [clean.toLowerCase()] })
     .limit(1)
     .maybeSingle();
@@ -571,7 +580,7 @@ export async function sbGetEventByPaystackReference(
   if (!sb) return null;
   const { data, error } = await sb
     .from("events")
-    .select("*")
+    .select<string, Row>(EVENT_COLUMNS)
     .eq("paystack_reference", reference)
     .maybeSingle();
   if (error || !data) return null;
