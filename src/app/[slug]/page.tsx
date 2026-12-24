@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getEventBySlug } from "@/lib/store";
 import { toPublicEventBundle } from "@/lib/security";
+import { readPreview } from "@/lib/showcase";
 import { PublicEventSite } from "@/components/event/PublicEventSite";
 
 export const dynamic = "force-dynamic";
@@ -24,8 +25,10 @@ export async function generateMetadata({
 
 export default async function HashtagPublicEventPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ slug: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const { slug } = await params;
   const bundle = await getEventBySlug(slug);
@@ -34,5 +37,5 @@ export default async function HashtagPublicEventPage({
     notFound();
   }
 
-  return <PublicEventSite initialBundle={toPublicEventBundle(bundle)} />;
+  return <PublicEventSite initialBundle={toPublicEventBundle(bundle)} preview={await readPreview(searchParams)} />;
 }
