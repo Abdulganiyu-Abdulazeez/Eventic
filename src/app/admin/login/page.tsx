@@ -1,9 +1,13 @@
 "use client";
 
+import { deriveEventPalette, paletteVars } from "@/lib/theme-engine";
+import "@/components/dashboard/dashboard.css";
 import { Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Eye, EyeOff, KeyRound, Shield } from "lucide-react";
 import { createClient, isSupabaseConfigured } from "@/lib/supabase/client";
+
+const AUTH_VARS = paletteVars(deriveEventPalette("#AF390A", "#C8A044")) as React.CSSProperties;
 
 type AdminAuthMode = "signin" | "forgot_email" | "forgot_reset" | "set_new_password";
 
@@ -262,9 +266,9 @@ function AdminLoginContent() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[#141210] px-4 py-12 text-white">
-      <div className="w-full max-w-sm rounded-3xl border border-white/10 bg-[#1E1B18] p-8 shadow-2xl">
-        <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white text-[#141210]">
+    <div className="ui-deep flex min-h-dvh items-center justify-center px-4 py-12" style={AUTH_VARS}>
+      <div className="w-full max-w-sm dk-card p-8">
+        <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--ui-accent)] text-[var(--ui-on-accent)]">
           {mode === "signin" ? (
             <Shield className="h-5 w-5" />
           ) : (
@@ -303,7 +307,7 @@ function AdminLoginContent() {
             <button
               type="submit"
               disabled={loading}
-              className="w-full rounded-full bg-white px-6 py-3 text-sm font-bold text-[#141210] transition hover:bg-white/90 disabled:opacity-60"
+              className="w-full rounded-full bg-[var(--ui-accent)] px-6 py-3 text-sm font-bold text-[var(--ui-on-accent)] mk-press hover:opacity-90 disabled:opacity-60"
             >
               {loading ? "Sending OTP..." : "Send Reset OTP"}
             </button>
@@ -399,7 +403,7 @@ function AdminLoginContent() {
             <button
               type="submit"
               disabled={loading}
-              className="w-full rounded-full bg-white px-6 py-3 text-sm font-bold text-[#141210] transition hover:bg-white/90 disabled:opacity-60"
+              className="w-full rounded-full bg-[var(--ui-accent)] px-6 py-3 text-sm font-bold text-[var(--ui-on-accent)] mk-press hover:opacity-90 disabled:opacity-60"
             >
               {loading
                 ? "Updating Password..."
@@ -483,7 +487,7 @@ function AdminLoginContent() {
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full rounded-full bg-white px-6 py-3 text-sm font-bold text-[#141210] transition hover:bg-white/90 disabled:opacity-60"
+                className="w-full rounded-full bg-[var(--ui-accent)] px-6 py-3 text-sm font-bold text-[var(--ui-on-accent)] mk-press hover:opacity-90 disabled:opacity-60"
               >
                 {loading ? "Verifying Admin..." : "Sign In"}
               </button>
@@ -499,7 +503,7 @@ export default function AdminLoginPage() {
   return (
     <Suspense
       fallback={
-        <div className="flex min-h-screen items-center justify-center bg-[#141210] text-sm text-white">
+        <div className="ui-deep flex min-h-dvh items-center justify-center text-sm" style={AUTH_VARS}>
           Loading...
         </div>
       }
