@@ -880,8 +880,7 @@ export function PublicEventSite({
   const showGifts = bundle.event.enableGifts !== false;
   const showCash = Boolean(bundle.event.enableCashGifts);
   const showGiftsSection = showGifts || showCash;
-  // Nobody books a seat for a day that has passed
-  const showRsvp = bundle.event.enableRsvp !== false && moment !== "after";
+  const showRsvp = bundle.event.enableRsvp !== false;
   const showWishes = bundle.event.enableWishes !== false && publicWishes.length > 0;
   const showDuas = design.enableDuas || design.prayers.length > 0 || showWishes;
   const showContacts = bundle.event.enableContacts !== false;
@@ -1790,7 +1789,6 @@ export function PublicEventSite({
       <div key={template} className="ev-body">
         <EventHero
           event={bundle.event}
-          moment={moment}
           template={template}
           showRsvp={showRsvp}
           showGifts={showGiftsSection}
