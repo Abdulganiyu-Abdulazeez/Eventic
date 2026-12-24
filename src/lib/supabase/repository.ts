@@ -24,6 +24,7 @@ import type {
   FullEventBundle,
   GiftItem,
   GiftPledge,
+  GuestDua,
   HostAccount,
   HostSignupStatus,
   OutfitItem,
@@ -100,6 +101,7 @@ function mapEvent(r: Row): EventRecord {
       r.discount_amount_ngn != null ? Number(r.discount_amount_ngn) : undefined,
     isPublished: Boolean(r.is_published),
     isDemo: Boolean(r.is_demo),
+    design: (r.design as EventRecord["design"]) || undefined,
     createdAt: String(r.created_at),
   };
 }
@@ -247,6 +249,19 @@ function mapRsvp(r: Row): RsvpRecord {
   };
 }
 
+function mapDua(r: Row): GuestDua {
+  return {
+    id: String(r.id),
+    eventId: String(r.event_id),
+    guestName: String(r.guest_name || ""),
+    message: String(r.message || ""),
+    isAnonymous: Boolean(r.is_anonymous),
+    isHidden: Boolean(r.is_hidden),
+    ameenCount: Number(r.ameen_count) || 0,
+    createdAt: String(r.created_at),
+  };
+}
+
 function mapHost(r: Row): HostAccount {
   return {
     id: String(r.id),
@@ -306,7 +321,7 @@ async function hydrateBundle(eventRow: Row): Promise<FullEventBundle> {
   if (!sb) throw new Error("Supabase not configured.");
 
   const event = mapEvent(eventRow);
-  const [schRes, giftRes, pledgeRes, cashRes, outfitRes, orderRes, rsvpRes, coordRes] =
+  const [schRes, giftRes, pledgeRes, cashRes, outfitRes, orderRes, rsvpRes, coordRes, duaRes] =
     await Promise.all([
       sb
         .from("event_schedule_items")
@@ -348,6 +363,12 @@ async function hydrateBundle(eventRow: Row): Promise<FullEventBundle> {
         .select("*")
         .eq("event_id", event.id)
         .order("created_at", { ascending: true }),
+      sb
+        .from("event_duas")
+        .select("*")
+        .eq("event_id", event.id)
+        .order("created_at", { ascending: false })
+        .limit(300),
     ]);
 
   const gifts = (giftRes.data || []).map((r) => mapGift(r as Row));
@@ -369,6 +390,7 @@ async function hydrateBundle(eventRow: Row): Promise<FullEventBundle> {
     ),
     rsvps: (rsvpRes.data || []).map((r) => mapRsvp(r as Row)),
     coordinators,
+    duas: (duaRes.data || []).map((r) => mapDua(r as Row)),
   };
 }
 
@@ -529,8 +551,16 @@ export async function sbGetEventBySlug(
     .or(`slug.ilike.${clean},hashtag.ilike.#${clean},hashtag.ilike.${clean}`)
     .limit(1)
     .maybeSingle();
-  if (error || !data) return null;
-  return hydrateBundle(data as Row);
+  if (error) return null;
+  if (data) return hydrateBundle(data as Row);
+  // A link this event used before the host changed it
+  const { data: moved } = await sb
+    .from("events")
+    .select("*")
+    .contains("design", { oldSlugs: [clean.toLowerCase()] })
+    .limit(1)
+    .maybeSingle();
+  return moved ? hydrateBundle(moved as Row) : null;
 }
 
 export async function sbGetEventByPaystackReference(
@@ -742,6 +772,7 @@ export async function sbUpdateEvent(
     payload.bank_details = patch.bankDetails;
     payload.paystack_subaccount_code = patch.bankDetails?.subaccountCode || null;
   }
+  if (patch.design !== undefined) payload.design = patch.design;
   if (patch.contacts !== undefined) payload.contacts = patch.contacts;
   if (patch.enableWelcomeCurtain !== undefined) payload.enable_welcome_curtain = patch.enableWelcomeCurtain;
   if (patch.enableDirections !== undefined) payload.enable_directions = patch.enableDirections;
@@ -795,6 +826,63 @@ export async function sbDeleteEventBySlug(slug: string): Promise<boolean | null>
 // ============================================================
 // RSVPS, GIFTS, CASH GIFTS & OUTFITS
 // ============================================================
+export async function sbAddDua(
+  slug: string,
+  input: { guestName: string; message: string; isAnonymous: boolean }
+): Promise<GuestDua | null> {
+  const sb = await getDbClient();
+  if (!sb) return null;
+  const eventId = await resolveEventIdBySlug(slug);
+  if (!eventId) return null;
+  const { data, error } = await sb
+    .from("event_duas")
+    .insert({
+      event_id: eventId,
+      guest_name: input.guestName,
+      message: input.message,
+      is_anonymous: input.isAnonymous,
+    })
+    .select("*")
+    .single();
+  if (error || !data) throw new Error("Could not save your message. Please try again.");
+  return mapDua(data as Row);
+}
+
+export async function sbUpdateDua(
+  slug: string,
+  duaId: string,
+  action: "ameen" | "hide" | "show" | "delete"
+): Promise<GuestDua | null> {
+  const sb = await getDbClient();
+  if (!sb) return null;
+  const eventId = await resolveEventIdBySlug(slug);
+  if (!eventId) return null;
+  const { data: row } = await sb
+    .from("event_duas")
+    .select("*")
+    .eq("id", duaId)
+    .eq("event_id", eventId)
+    .maybeSingle();
+  if (!row) return null;
+  const current = mapDua(row as Row);
+  if (action === "delete") {
+    const { error } = await sb.from("event_duas").delete().eq("id", duaId).eq("event_id", eventId);
+    return error ? null : current;
+  }
+  const change =
+    action === "ameen"
+      ? { ameen_count: current.ameenCount + 1 }
+      : { is_hidden: action === "hide" };
+  const { data, error } = await sb
+    .from("event_duas")
+    .update(change)
+    .eq("id", duaId)
+    .eq("event_id", eventId)
+    .select("*")
+    .single();
+  return error || !data ? null : mapDua(data as Row);
+}
+
 export async function sbAddRsvp(
   slug: string,
   input: {
@@ -944,8 +1032,7 @@ export async function sbAddWishlistGift(
       category: input.category?.trim() || "Wishlist",
       estimated_price_ngn: Math.max(0, Number(input.estimatedPriceNgn) || 0),
       image_url:
-        input.imageUrl.trim() ||
-        "https://images.unsplash.com/photo-1549465220-1a8b9238cd48?auto=format&fit=crop&w=900&q=80",
+        input.imageUrl.trim() || "",
       store_url: input.storeUrl?.trim() || null,
       quantity_needed: Math.max(1, Number(input.quantityNeeded) || 1),
       quantity_pledged: 0,
@@ -1011,8 +1098,7 @@ export async function sbCreateGiftPledge(
         category: "Guest Gift",
         estimated_price_ngn: Math.max(0, Number(input.amountNgn) || 0),
         image_url:
-          input.customItemImageUrl?.trim() ||
-          "https://images.unsplash.com/photo-1513885535751-8b9238bd345a?auto=format&fit=crop&w=900&q=80",
+          input.customItemImageUrl?.trim() || "",
         quantity_needed: 1,
         quantity_pledged: 1,
         is_custom_guest_gift: true,
@@ -1176,8 +1262,7 @@ export async function sbAddOutfitItem(
       audience_tag: input.audienceTag?.trim() || "All Guests",
       price_ngn: Math.max(0, Number(input.priceNgn) || 0),
       image_url:
-        input.imageUrl.trim() ||
-        "https://images.unsplash.com/photo-1558769132-cb1aea458c5e?auto=format&fit=crop&w=900&q=80",
+        input.imageUrl.trim() || "",
       available_sizes:
         input.availableSizes.length > 0 ? input.availableSizes : ["Standard"],
       stock_quantity: Math.max(1, Number(input.stockQuantity) || 50),
