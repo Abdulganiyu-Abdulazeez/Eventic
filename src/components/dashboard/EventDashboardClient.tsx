@@ -5,7 +5,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
-  ArrowUpRight,
   CalendarClock,
   Check,
   CheckCircle2,
@@ -20,22 +19,21 @@ import {
   LayoutDashboard,
   Lock,
   MapPin,
-  Menu,
+  MessageCircle,
   Music,
   Navigation,
+  Palette,
   Plus,
   RefreshCw,
   Save,
   Search,
   Settings,
+  Share2,
   Shirt,
-  Sparkles,
   Trash2,
   Upload,
-  UserPlus,
   Users,
-  Wallet,
-  X,
+  HandHeart,
 } from "lucide-react";
 import {
   formatNgn,
@@ -50,7 +48,7 @@ import {
 } from "@/lib/types";
 import {
   deriveEventPalette,
-  getCursorEffectForEventType,
+  paletteVars,
 } from "@/lib/theme-engine";
 import {
   buildAutoGoogleMapsDirectionsUrl,
@@ -68,8 +66,53 @@ import { PlanUpgradeModal } from "@/components/dashboard/PlanUpgradeModal";
 import { GiftCatalogPicker } from "@/components/dashboard/GiftCatalogPicker";
 import { MUSIC_CATEGORIES, getAllowedTracks, getPreferredCategories } from "@/lib/music";
 import { TierLockCard } from "@/components/dashboard/TierLockCard";
+import { AddSheet, GiftShelf, GuestsTab, OutfitRack } from "@/components/dashboard/WorkTabs";
+import { DesignStudio } from "@/components/dashboard/DesignStudio";
+import { EventOverview } from "@/components/dashboard/EventOverview";
+import { Weave } from "@/components/event/ornaments";
+import { resolveDesign } from "@/lib/event-design";
+import {
+  HoldToConfirm,
+  OriginMenu,
+  ProgressButton,
+  SearchExpand,
+  SkeletonImage,
+  SquashToggle,
+  TabPills,
+  type PillItem,
+} from "@/components/motion/kit";
+import "@/components/event/event-templates.css";
+import "@/components/event/event-scenes.css";
+import "./dashboard.css";
 
-type TabId = "overview" | "details" | "guests" | "gifts" | "cash" | "outfits";
+type TabId = "overview" | "design" | "details" | "guests" | "gifts" | "cash" | "outfits";
+
+type DetailsPart = "when" | "look" | "programme" | "contacts" | "payments";
+const DETAILS_PARTS: PillItem<DetailsPart>[] = [
+  { id: "when", label: "When and where" },
+  { id: "look", label: "Colours and music" },
+  { id: "programme", label: "Programme" },
+  { id: "contacts", label: "Contacts" },
+  { id: "payments", label: "Payments" },
+];
+
+/** The event's own clock is Lagos time, whatever phone the host is holding. */
+function toLagosInput(iso: string): string {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? "" : new Date(d.getTime() + 3_600_000).toISOString().slice(0, 16);
+}
+/** "7:00 PM" to "19:00" for the time field, and back. */
+function to24h(label: string): string {
+  const m = label.trim().match(/^(\d{1,2}):(\d{2})\s*(am|pm)?$/i);
+  if (!m) return "";
+  const h = (Number(m[1]) % 12) + (/pm/i.test(m[3] ?? "") ? 12 : !m[3] && Number(m[1]) >= 12 ? 12 : 0);
+  return `${String(h).padStart(2, "0")}:${m[2]}`;
+}
+function to12h(value: string): string {
+  if (!value) return "";
+  const [h, m] = value.split(":").map(Number);
+  return `${h % 12 || 12}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
+}
 
 export function EventDashboardClient({
   initialBundle,
@@ -85,7 +128,6 @@ export function EventDashboardClient({
   const router = useRouter();
   const [bundle, setBundle] = useState<FullEventBundle>(initialBundle);
   const [tab, setTab] = useState<TabId>("overview");
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
@@ -150,6 +192,10 @@ export function EventDashboardClient({
   const prevCelebrantRef = useRef(bundle.event.celebrantNames);
   const [eventType, setEventType] = useState<EventType>(bundle.event.eventType);
   const [hashtag, setHashtag] = useState(bundle.event.hashtag);
+  const [eventAt, setEventAt] = useState(() => toLagosInput(bundle.event.eventDate));
+  const [endTime, setEndTime] = useState(bundle.event.eventEndTime || "");
+  const [replyBy, setReplyBy] = useState(bundle.event.rsvpDeadline?.slice(0, 10) || "");
+  const [part, setPart] = useState<DetailsPart>("when");
   const [venueName, setVenueName] = useState(bundle.event.venueName);
   const [venueAddress, setVenueAddress] = useState(bundle.event.venueAddress);
   const [city, setCity] = useState(bundle.event.city);
@@ -265,7 +311,7 @@ export function EventDashboardClient({
           synced: false,
           message:
             data.error ||
-            "Not synced with Paystack yet. Click Connect Bank below to sync.",
+            "Not connected to Paystack yet. Add your account below.",
         });
       }
     } catch {
@@ -305,7 +351,7 @@ export function EventDashboardClient({
         }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Could not connect bank.");
+      if (!res.ok) throw new Error(data.error || "That account could not be added.");
       if (data.bankDetails) {
         setBankName(data.bankDetails.bankName);
         setAccountName(data.bankDetails.accountName);
@@ -313,9 +359,9 @@ export function EventDashboardClient({
         setSubaccountCode(data.bankDetails.subaccountCode || "");
       }
       await refreshBundle();
-      showToast("Automatic bank payouts connected!");
+      showToast("Account added.");
     } catch (err) {
-      showToast(err instanceof Error ? err.message : "Bank connection failed.");
+      showToast(err instanceof Error ? err.message : "That account could not be added.");
     } finally {
       setConnectingBank(false);
     }
@@ -413,7 +459,6 @@ export function EventDashboardClient({
       setTogglingSection(null);
     }
   }
-  const [heroImageUrl, setHeroImageUrl] = useState(bundle.event.heroImageUrl || "");
   const [venueImageUrl, setVenueImageUrl] = useState(bundle.event.venueImageUrl || "");
   const [audioUrl, setAudioUrl] = useState(bundle.event.audioUrl || "");
   const [libraryTracks, setLibraryTracks] = useState<StoryMusicTrack[]>([]);
@@ -642,7 +687,7 @@ export function EventDashboardClient({
     () => deriveEventPalette(primaryColor, secondaryColor),
     [primaryColor, secondaryColor]
   );
-  const cursorMeta = getCursorEffectForEventType(eventType);
+  const design = useMemo(() => resolveDesign(bundle.event), [bundle.event]);
 
   // Add wishlist gift form
   const [giftTitle, setGiftTitle] = useState("");
@@ -705,86 +750,118 @@ export function EventDashboardClient({
     }
   }
 
+  const details = {
+    title,
+    subtitle,
+    celebrantNames,
+    eventType,
+    eventDate: eventAt ? `${eventAt}:00+01:00` : undefined,
+    eventEndTime: endTime,
+    rsvpDeadline: replyBy,
+    venueName,
+    venueAddress,
+    city,
+    mapUrl,
+    publicTransportDirections: directions,
+    dressCodeNote,
+    primaryColor,
+    secondaryColor,
+    enableCustomGifts,
+    enableCashGifts,
+    enableOutfitBooking: tierEntitlements.canUseAsoEbi ? enableOutfitBooking : undefined,
+    enableWelcomeCurtain: tierEntitlements.canUseWelcomeCurtain
+      ? enableWelcomeCurtain
+      : undefined,
+    enableDirections,
+    enableSchedule,
+    enableDressCode,
+    enableGifts,
+    enableRsvp,
+    enableWishes,
+    enableContacts,
+    venueImageUrl,
+    audioUrl: audioUrl || undefined,
+    prayerOrQuote: quoteText.trim()
+      ? {
+          eyebrow: quoteEyebrow.trim() || "Note",
+          text: quoteText.trim(),
+          source: quoteSource.trim() || undefined,
+        }
+      : undefined,
+    contacts: contacts.filter((c) => c.name.trim() && c.phone.trim()),
+    ...(isOwner && {
+      bankDetails: {
+        bankName,
+        bankCode,
+        accountName,
+        accountNumber,
+        subaccountCode: subaccountCode || undefined,
+        autoPayoutEnabled: Boolean(subaccountCode),
+      },
+    }),
+    schedule,
+  };
+  // Switches save by themselves, so only typed changes count as unsaved
+  const typed = JSON.stringify(details, (k, v) => (k.startsWith("enable") ? undefined : v));
+  const [savedTyped, setSavedTyped] = useState<string | null>(null);
+  useEffect(() => {
+    if (savedTyped === null) setSavedTyped(typed);
+  }, [savedTyped, typed]);
+  const unsaved = savedTyped !== null && savedTyped !== typed;
+  useEffect(() => {
+    if (!unsaved) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [unsaved]);
+
   async function handleSaveDetails(e: React.FormEvent) {
     e.preventDefault();
+    if (!eventAt) return showToast("Choose the event date and time first.");
     setSaving(true);
     try {
       const res = await fetch(`/api/events/${bundle.event.slug}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          title,
-          subtitle,
-          celebrantNames,
-          eventType,
-          hashtag,
-          venueName,
-          venueAddress,
-          city,
-          mapUrl,
-          publicTransportDirections: directions,
-          dressCodeNote,
-          primaryColor,
-          secondaryColor,
-          enableCustomGifts,
-          enableCashGifts,
-          enableOutfitBooking: tierEntitlements.canUseAsoEbi ? enableOutfitBooking : undefined,
-          enableWelcomeCurtain: tierEntitlements.canUseWelcomeCurtain
-            ? enableWelcomeCurtain
-            : undefined,
-          enableDirections,
-          enableSchedule,
-          enableDressCode,
-          enableGifts,
-          enableRsvp,
-          enableWishes,
-          enableContacts,
-          heroImageUrl: heroImageUrl || undefined,
-          venueImageUrl: venueImageUrl || undefined,
-          audioUrl: audioUrl || undefined,
-          prayerOrQuote: quoteText.trim()
-            ? {
-                eyebrow: quoteEyebrow.trim() || "Note",
-                text: quoteText.trim(),
-                source: quoteSource.trim() || undefined,
-              }
-            : undefined,
-          contacts: contacts.filter((c) => c.name.trim() && c.phone.trim()),
-          bankDetails: {
-            bankName,
-            bankCode,
-            accountName,
-            accountNumber,
-            subaccountCode: subaccountCode || undefined,
-            autoPayoutEnabled: Boolean(subaccountCode),
-          },
-          schedule,
-        }),
+        body: JSON.stringify(details),
       });
       const data = await res.json();
       if (res.ok && data.bundle) {
-        const previousSlug = bundle.event.slug;
-        const nextSlug = data.bundle.event.slug;
         setBundle(data.bundle);
         setSchedule(data.bundle.schedule);
-        setHashtag(data.bundle.event.hashtag);
         setTitle(data.bundle.event.title);
         setCelebrantNames(data.bundle.event.celebrantNames);
         prevCelebrantRef.current = data.bundle.event.celebrantNames;
-        if (data.bundle.event.mapUrl) {
-          setMapUrl(data.bundle.event.mapUrl);
-        }
-        if (nextSlug !== previousSlug) {
-          showToast(
-            `Saved! Your live event link is now /${nextSlug} (/${previousSlug} retired).`
-          );
-          router.replace(`/dashboard/${nextSlug}`);
-        } else {
-          showToast("Event settings and colours updated.");
-        }
+        if (data.bundle.event.mapUrl) setMapUrl(data.bundle.event.mapUrl);
+        setSavedTyped(null);
+        showToast("Saved. Your guests can see it now.");
       } else {
-        showToast(data.error || "Could not save event changes.");
+        showToast(data.error || "That did not save. Try again.");
       }
+    } catch {
+      showToast("That did not save. Check your connection and try again.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  /** Changing the link is its own step, never a side effect of saving something else. */
+  async function handleChangeLink() {
+    setSaving(true);
+    try {
+      const res = await fetch(`/api/events/${bundle.event.slug}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ hashtag }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.bundle) return showToast(data.error || "That link could not be changed.");
+      setBundle(data.bundle);
+      setHashtag(data.bundle.event.hashtag);
+      showToast(`Your link is now /${data.bundle.event.slug}. The old one still works.`);
+      router.replace(`/dashboard/${data.bundle.event.slug}`);
+    } catch {
+      showToast("That link could not be changed. Check your connection.");
     } finally {
       setSaving(false);
     }
@@ -959,7 +1036,6 @@ export function EventDashboardClient({
     (s, o) => s + o.totalAmountNgn,
     0
   );
-  const customGuestGifts = bundle.gifts.filter((g) => g.isCustomGuestGift);
   const wishlistGifts = bundle.gifts.filter((g) => !g.isCustomGuestGift);
 
   const filteredRsvps = bundle.rsvps.filter((r) => {
@@ -981,742 +1057,222 @@ export function EventDashboardClient({
   };
   const navItems: NavItem[] = ([
     { id: "overview", label: "Overview", icon: LayoutDashboard },
-    { id: "details", label: "Event, Colours & Schedule", icon: Settings },
-    { id: "guests", label: "RSVPs & Slots", icon: Users, badge: bundle.rsvps.length },
-    { id: "gifts", label: "Wishlist & Gifts", icon: Gift, badge: bundle.pledges.length },
-    { id: "cash", label: "Cash Gifts", icon: Wallet, badge: bundle.cashGifts.length },
+    { id: "design", label: "Design", icon: Palette, badge: bundle.duas?.length },
+    { id: "details", label: "Event details", icon: Settings },
+    { id: "guests", label: "Guests", icon: Users, badge: bundle.rsvps.length },
+    { id: "gifts", label: "Gifts", icon: Gift, badge: bundle.pledges.length },
+    { id: "cash", label: "Contributions", icon: HandHeart, badge: bundle.cashGifts.length },
     {
       id: "outfits",
-      label: "Matching Outfits",
+      label: "Outfits",
       icon: Shirt,
       badge: tierEntitlements.canUseAsoEbi ? bundle.outfitOrders.length : undefined,
       locked: !tierEntitlements.canUseAsoEbi,
     },
   ] as NavItem[]).filter((t) => !t.locked);
 
+  const pills = (withArt: boolean): PillItem<TabId>[] =>
+    navItems.map((item) => {
+      const Icon = item.icon;
+      return {
+        id: item.id,
+        label: (
+          <>
+            <Icon className="h-[18px] w-[18px] shrink-0" />
+            {item.label}
+            {typeof item.badge === "number" && item.badge > 0 && (
+              <span className={withArt ? "dk-badge" : "dk-badge !ml-1"}>{item.badge}</span>
+            )}
+          </>
+        ),
+      };
+    });
+
+  function goTo(next: TabId) {
+    setTab(next);
+    window.scrollTo({ top: 0, behavior: "instant" });
+  }
+
   return (
     <div
-      className="min-h-screen transition-colors"
-      style={{ backgroundColor: palette.bg, color: palette.ink }}
+      className="ui-deep dk-shell"
+      style={paletteVars(palette) as React.CSSProperties}
     >
       {toast && (
-        <div
-          className="fixed bottom-6 right-6 z-50 flex items-center gap-2 rounded-full px-5 py-3 text-xs font-bold text-white shadow-xl"
-          style={{ backgroundColor: palette.curtainBg }}
-        >
-          <CheckCircle2 className="h-4 w-4 text-emerald-400" />
+        <div className="ev-toast" role="status">
+          <CheckCircle2 className="h-5 w-5 shrink-0" />
           {toast}
         </div>
       )}
 
-      {/* Top Bar styled in the event's 2-colour theme */}
-      <header
-        className="sticky top-0 z-30 border-b bg-white/92 backdrop-blur-md"
-        style={{ borderColor: palette.border }}
-      >
-        <div
-          className="h-1 w-full"
-          style={{
-            background: `linear-gradient(90deg, ${palette.accent}, ${palette.secondary})`,
-          }}
-        />
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3.5">
-          <div className="flex min-w-0 items-center gap-3">
-            <Link
-              href="/dashboard"
-              className="shrink-0 rounded-full border p-2 transition hover:bg-black/5"
-              style={{ borderColor: palette.border, color: palette.muted }}
-              aria-label="Back to all events"
-            >
-              <ArrowLeft className="h-4 w-4" />
-            </Link>
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <h1 className="truncate font-display text-base font-bold sm:text-xl">
-                  {bundle.event.title}
-                </h1>
-                <span
-                  className="hidden rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider sm:inline-flex sm:items-center sm:gap-1"
-                  style={{
-                    backgroundColor: palette.accentSoft,
-                    color: palette.accent,
-                  }}
-                >
-                  <Crown className="h-3 w-3" />
-                  {TIER_LABELS[bundle.event.planTier]}
-                </span>
-                {tierEntitlements.canUseMotionEffects && (
-                  <span className="hidden items-center gap-1 rounded-full border border-black/10 bg-white px-2 py-0.5 text-[10px] font-semibold md:inline-flex">
-                    <span
-                      className="h-2.5 w-2.5 rounded-full"
-                      style={{ backgroundColor: primaryColor }}
-                    />
-                    <span
-                      className="h-2.5 w-2.5 rounded-full"
-                      style={{ backgroundColor: secondaryColor }}
-                    />
-                    Motion + {cursorMeta.label}
-                  </span>
-                )}
-              </div>
-              <p className="truncate text-xs" style={{ color: palette.muted }}>
-                {bundle.event.hashtag} · {bundle.event.venueName}, {bundle.event.city}
-              </p>
-            </div>
+      <aside className="dk-rail">
+        <div className="dk-rail-art">
+          <Weave id="rail" strips={5} className="h-full" />
+        </div>
+        <div className="space-y-6">
+          <Link href="/dashboard" className="inline-flex min-h-[40px] items-center gap-2 text-sm font-semibold text-[var(--ui-muted)] hover:text-[var(--ui-ink)]">
+            <ArrowLeft className="h-4 w-4" />
+            All events
+          </Link>
+          <div>
+            <p className="font-display text-2xl leading-tight">{bundle.event.title}</p>
+            <p className="mt-1 text-sm text-[var(--ui-muted)]">{bundle.event.hashtag}</p>
           </div>
-
-          {/* Desktop header actions */}
-          <div className="hidden flex-wrap items-center gap-2 md:flex">
-            {bundle.event.planTier !== "grand" && (
-              <button
-                type="button"
-                onClick={() => openUpgradeModal()}
-                className="inline-flex items-center gap-1.5 rounded-full border border-amber-300 bg-amber-50 px-3.5 py-2 text-xs font-bold text-amber-950 transition hover:bg-amber-100"
-              >
-                <Crown className="h-3.5 w-3.5 text-amber-700" />
-                Upgrade Plan
-                <ArrowUpRight className="h-3.5 w-3.5" />
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={handleCopyLink}
-              className="inline-flex items-center gap-1.5 rounded-full border bg-white px-3.5 py-2 text-xs font-bold transition hover:bg-black/5"
-              style={{ borderColor: palette.border, color: palette.ink }}
-            >
-              {copied ? (
-                <Check className="h-3.5 w-3.5 text-emerald-600" />
-              ) : (
-                <Copy className="h-3.5 w-3.5" />
-              )}
-              {copied ? "Copied" : "Copy Link"}
-            </button>
-            <button
-              type="button"
-              disabled={saving}
-              onClick={handleTogglePublish}
-              className={`rounded-full px-3.5 py-2 text-xs font-bold transition ${
-                bundle.event.isPublished
-                  ? "bg-emerald-100 text-emerald-800 hover:bg-emerald-200"
-                  : "bg-amber-100 text-amber-800 hover:bg-amber-200"
-              }`}
-            >
-              {bundle.event.isPublished ? "Live" : "Draft"}
-            </button>
-            <Link
-              href={`/${bundle.event.slug}`}
-              target="_blank"
-              className="inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-bold transition hover:opacity-90"
-              style={{
-                backgroundColor: palette.accent,
-                color: palette.accentOnText,
-              }}
-            >
-              Open Event Site
-              <ExternalLink className="h-3.5 w-3.5" />
-            </Link>
-          </div>
-
-          {/* Mobile Hamburger Button */}
-          <button
-            type="button"
-            onClick={() => setMobileMenuOpen((v) => !v)}
-            aria-label={mobileMenuOpen ? "Close dashboard menu" : "Open dashboard menu"}
-            aria-expanded={mobileMenuOpen}
-            className="inline-flex shrink-0 items-center justify-center rounded-xl border bg-white p-2 transition hover:bg-black/5 md:hidden"
-            style={{ borderColor: palette.border, color: palette.ink }}
-          >
-            {mobileMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+          <TabPills
+            axis="y"
+            label="Dashboard sections"
+            items={pills(true)}
+            active={tab}
+            onChange={goTo}
+            tabClassName="px-4 py-3 text-[15px] font-semibold"
+          />
+        </div>
+        {bundle.event.planTier !== "grand" && (
+          <button type="button" onClick={() => openUpgradeModal()} className="dk-btn mk-press w-full">
+            <Crown className="h-4 w-4" />
+            Upgrade from {TIER_LABELS[bundle.event.planTier]}
           </button>
-        </div>
-
-        {/* Desktop Navigation Tabs */}
-        <div className="mx-auto hidden max-w-7xl flex-wrap gap-1 px-4 pb-2.5 md:flex">
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            const active = tab === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setTab(item.id)}
-                className="inline-flex shrink-0 items-center gap-2 rounded-full px-4 py-2 text-xs font-bold transition"
-                style={
-                  active
-                    ? {
-                        backgroundColor: palette.accent,
-                        color: palette.accentOnText,
-                      }
-                    : { color: palette.muted }
-                }
-              >
-                <Icon className="h-3.5 w-3.5" />
-                {item.label}
-                {item.locked && <Lock className="h-3 w-3 opacity-75" />}
-                {typeof item.badge === "number" && (
-                  <span
-                    className="rounded-full px-1.5 py-0.5 text-[10px]"
-                    style={
-                      active
-                        ? { backgroundColor: "rgba(255,255,255,0.22)", color: "#fff" }
-                        : { backgroundColor: palette.accentSoft, color: palette.accent }
-                    }
-                  >
-                    {item.badge}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Mobile Hamburger Menu Drawer */}
-        {mobileMenuOpen && (
-          <div
-            className="border-t bg-white px-4 py-4 md:hidden"
-            style={{ borderColor: palette.border }}
-          >
-            <div className="grid grid-cols-1 gap-1.5">
-              {navItems.map((item) => {
-                const Icon = item.icon;
-                const active = tab === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => {
-                      setTab(item.id);
-                      setMobileMenuOpen(false);
-                    }}
-                    className="flex w-full items-center justify-between rounded-2xl px-4 py-3 text-left text-xs font-bold transition"
-                    style={
-                      active
-                        ? {
-                            backgroundColor: palette.accent,
-                            color: palette.accentOnText,
-                          }
-                        : {
-                            backgroundColor: palette.bg,
-                            color: palette.ink,
-                          }
-                    }
-                  >
-                    <span className="inline-flex items-center gap-2.5">
-                      <Icon className="h-4 w-4" />
-                      {item.label}
-                      {item.locked && <Lock className="h-3.5 w-3.5 opacity-75" />}
-                    </span>
-                    {typeof item.badge === "number" && (
-                      <span
-                        className="rounded-full px-2 py-0.5 text-[10px] font-bold"
-                        style={
-                          active
-                            ? { backgroundColor: "rgba(255,255,255,0.22)", color: "#fff" }
-                            : { backgroundColor: palette.accentSoft, color: palette.accent }
-                        }
-                      >
-                        {item.badge}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-
-            <div
-              className="mt-4 grid grid-cols-2 gap-2 border-t pt-4"
-              style={{ borderColor: palette.border }}
-            >
-              <button
-                type="button"
-                onClick={() => {
-                  handleCopyLink();
-                  setMobileMenuOpen(false);
-                }}
-                className="inline-flex items-center justify-center gap-1.5 rounded-full border bg-white px-3 py-2.5 text-xs font-bold"
-                style={{ borderColor: palette.border, color: palette.ink }}
-              >
-                {copied ? (
-                  <Check className="h-3.5 w-3.5 text-emerald-600" />
-                ) : (
-                  <Copy className="h-3.5 w-3.5" />
-                )}
-                {copied ? "Copied" : "Copy Link"}
-              </button>
-              <button
-                type="button"
-                disabled={saving}
-                onClick={() => {
-                  handleTogglePublish();
-                  setMobileMenuOpen(false);
-                }}
-                className={`rounded-full px-3 py-2.5 text-xs font-bold ${
-                  bundle.event.isPublished
-                    ? "bg-emerald-100 text-emerald-800"
-                    : "bg-amber-100 text-amber-800"
-                }`}
-              >
-                Status: {bundle.event.isPublished ? "Live" : "Draft"}
-              </button>
-              <Link
-                href={`/${bundle.event.slug}`}
-                target="_blank"
-                onClick={() => setMobileMenuOpen(false)}
-                className="col-span-2 inline-flex items-center justify-center gap-1.5 rounded-full px-4 py-2.5 text-xs font-bold"
-                style={{
-                  backgroundColor: palette.accent,
-                  color: palette.accentOnText,
-                }}
-              >
-                Open Public Event Site (/{bundle.event.slug})
-                <ExternalLink className="h-3.5 w-3.5" />
-              </Link>
-              {bundle.event.planTier !== "grand" && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMobileMenuOpen(false);
-                    openUpgradeModal();
-                  }}
-                  className="col-span-2 inline-flex items-center justify-center gap-1.5 rounded-full border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs font-bold text-amber-950"
-                >
-                  <Crown className="h-3.5 w-3.5 text-amber-700" />
-                  Upgrade from {TIER_LABELS[bundle.event.planTier]}
-                  <ArrowUpRight className="h-3.5 w-3.5" />
-                </button>
-              )}
-            </div>
-          </div>
         )}
-      </header>
+      </aside>
 
-      <main className="mx-auto max-w-7xl px-4 py-8">
-        {/* ================= OVERVIEW ================= */}
-        {tab === "overview" && (
-          <div className="space-y-6">
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              <div
-                className="rounded-3xl border bg-white p-5"
-                style={{ borderColor: palette.border }}
-              >
-                <p className="text-xs font-semibold" style={{ color: palette.muted }}>
-                  Slots Booked
-                </p>
-                <p className="mt-2 font-display text-3xl font-bold">
-                  {totalSeats}{" "}
-                  <span className="font-sans text-xs font-medium" style={{ color: palette.muted }}>
-                    / {bundle.event.guestCapacity}
-                  </span>
-                </p>
-                <p className="mt-1 text-xs text-emerald-700">
-                  {checkedInCount} checked in
-                </p>
-              </div>
-
-              <div
-                className="rounded-3xl border bg-white p-5"
-                style={{ borderColor: palette.border }}
-              >
-                <p className="text-xs font-semibold" style={{ color: palette.muted }}>
-                  Cash Received
-                </p>
-                <p
-                  className="mt-2 font-display text-3xl font-bold"
-                  style={{ color: palette.accent }}
-                >
-                  {formatNgn(paidCash)}
-                </p>
-                <p className="mt-1 text-xs" style={{ color: palette.muted }}>
-                  + {formatNgn(pledgedCash)} pledged
-                </p>
-              </div>
-
-              <div
-                className="rounded-3xl border bg-white p-5"
-                style={{ borderColor: palette.border }}
-              >
-                <p className="text-xs font-semibold" style={{ color: palette.muted }}>
-                  Gift Pledges
-                </p>
-                <p className="mt-2 font-display text-3xl font-bold">
-                  {bundle.pledges.length}
-                </p>
-                <p className="mt-1 text-xs" style={{ color: palette.muted }}>
-                  {customGuestGifts.length} off-list guest gift(s)
-                </p>
-              </div>
-
-              {tierEntitlements.canUseAsoEbi && (
-              <div
-                className="rounded-3xl border bg-white p-5"
-                style={{ borderColor: palette.border }}
-              >
-                <p className="text-xs font-semibold" style={{ color: palette.muted }}>
-                  Outfit Orders
-                </p>
-                {tierEntitlements.canUseAsoEbi ? (
+      <main className="dk-main">
+        <div className="dk-top">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex min-w-0 items-center gap-3">
+              <Link href="/dashboard" aria-label="All events" className="dk-btn dk-btn-quiet !px-3 lg:!hidden">
+                <ArrowLeft className="h-4 w-4" />
+              </Link>
+              <h1 className="truncate font-display text-xl sm:text-2xl">
+                {navItems.find((n) => n.id === tab)?.label}
+              </h1>
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="hidden items-center gap-2 text-sm font-semibold sm:flex">
+                {bundle.event.isPublished ? "Live" : "Draft"}
+                <SquashToggle
+                  checked={bundle.event.isPublished}
+                  disabled={saving}
+                  onChange={handleTogglePublish}
+                  label="Site is live for guests"
+                />
+              </span>
+              <OriginMenu
+                triggerLabel="Share and open"
+                triggerClassName="dk-btn"
+                trigger={
                   <>
-                    <p className="mt-2 font-display text-3xl font-bold">
-                      {formatNgn(outfitRevenue)}
-                    </p>
-                    <p className="mt-1 text-xs" style={{ color: palette.muted }}>
-                      {bundle.outfitOrders.length} orders
-                    </p>
+                    <Share2 className="h-4 w-4" />
+                    Share
                   </>
-                ) : (
-                  <div className="mt-2">
-                    <p className="inline-flex items-center gap-1 text-xs font-bold text-amber-800">
-                      <Lock className="h-3.5 w-3.5" />
-                      Locked on Basic
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => openUpgradeModal("royal")}
-                      className="mt-1.5 block text-xs font-bold underline"
-                      style={{ color: palette.accent }}
-                    >
-                      Upgrade to Popular (+{formatNgn(upgradeDiffToPopular)})
-                    </button>
-                  </div>
-                )}
-              </div>
-              )}
-            </div>
-
-            {/* Plan Tier & Multi-Coordinator Team Management */}
-            <div className="grid gap-6 lg:grid-cols-2">
-              <div
-                className="rounded-3xl border bg-white p-6"
-                style={{ borderColor: palette.border }}
-              >
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <p
-                      className="text-[11px] font-bold uppercase tracking-wider"
-                      style={{ color: palette.muted }}
-                    >
-                      Active Event Plan
-                    </p>
-                    <div className="mt-1 flex items-center gap-2">
-                      <h2 className="font-display text-2xl font-bold">
-                        {TIER_LABELS[bundle.event.planTier]} Plan
-                      </h2>
-                      {bundle.event.planTier === "grand" && (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800">
-                          <Sparkles className="h-3 w-3" />
-                          All Unlocked
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                  {bundle.event.planTier !== "grand" && (
-                    <button
-                      type="button"
-                      onClick={() => openUpgradeModal()}
-                      className="inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-bold text-white transition hover:opacity-90"
-                      style={{ backgroundColor: palette.accent }}
-                    >
-                      Upgrade Plan
-                      <ArrowUpRight className="h-3.5 w-3.5" />
-                    </button>
-                  )}
-                </div>
-
-                <div className="mt-4 grid grid-cols-2 gap-2.5 text-xs">
-                  <div className="rounded-xl p-3" style={{ backgroundColor: palette.bg }}>
-                    <p className="text-[10px] font-bold uppercase" style={{ color: palette.muted }}>
-                      Matching Outfits
-                    </p>
-                    <p className="mt-0.5 font-bold">
-                      {tierEntitlements.canUseAsoEbi ? "Unlocked" : "Locked (Popular+)"}
-                    </p>
-                  </div>
-                  <div className="rounded-xl p-3" style={{ backgroundColor: palette.bg }}>
-                    <p className="text-[10px] font-bold uppercase" style={{ color: palette.muted }}>
-                      Story Music
-                    </p>
-                    <p className="mt-0.5 font-bold">
-                      {tierEntitlements.canUploadCustomMusic
-                        ? "Full library + upload"
-                        : "2 starter songs only"}
-                    </p>
-                  </div>
-                  <div className="rounded-xl p-3" style={{ backgroundColor: palette.bg }}>
-                    <p className="text-[10px] font-bold uppercase" style={{ color: palette.muted }}>
-                      RSVP CSV &amp; Team Access
-                    </p>
-                    <p className="mt-0.5 font-bold">
-                      {tierEntitlements.canExportRsvpCsv
-                        ? "Unlocked"
-                        : "Locked (Grand)"}
-                    </p>
-                  </div>
-                  <div className="rounded-xl p-3" style={{ backgroundColor: palette.bg }}>
-                    <p className="text-[10px] font-bold uppercase" style={{ color: palette.muted }}>
-                      Motion &amp; Cursor Effects
-                    </p>
-                    <p className="mt-0.5 font-bold">
-                      {tierEntitlements.canUseMotionEffects
-                        ? "Active on Event Site"
-                        : "Locked (Grand)"}
-                    </p>
-                  </div>
-                </div>
-
-                {bundle.event.planTier !== "grand" && (
-                  <div className="mt-4 flex flex-wrap gap-2">
-                    {bundle.event.planTier === "celebration" && (
-                      <button
-                        type="button"
-                        onClick={() => openUpgradeModal("royal")}
-                        className="inline-flex items-center gap-1.5 rounded-full border border-stone-300 bg-white px-4 py-2 text-xs font-bold text-stone-900 transition hover:bg-stone-50"
-                      >
-                        Upgrade to Popular (+{formatNgn(upgradeDiffToPopular)})
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => openUpgradeModal("grand")}
-                      className="inline-flex items-center gap-1.5 rounded-full bg-stone-900 px-4 py-2 text-xs font-bold text-white transition hover:bg-stone-800"
-                    >
-                      <Sparkles className="h-3.5 w-3.5" />
-                      Upgrade to Grand (+{formatNgn(upgradeDiffToGrand)})
-                    </button>
-                  </div>
-                )}
-              </div>
-
-              {tierEntitlements.canInviteCoordinators && (
-              <div
-                className="rounded-3xl border bg-white p-6"
-                style={{ borderColor: palette.border }}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <div>
-                    <p
-                      className="text-[11px] font-bold uppercase tracking-wider"
-                      style={{ color: palette.muted }}
-                    >
-                      Dashboard Access
-                    </p>
-                    <h2 className="mt-1 font-display text-2xl font-bold">
-                      Team &amp; Co-Hosts
-                    </h2>
-                  </div>
-                  <span
-                    className="rounded-full px-3 py-1 text-[11px] font-bold"
-                    style={{
-                      backgroundColor: palette.accentSoft,
-                      color: palette.accent,
-                    }}
-                  >
-                    {tierEntitlements.canInviteCoordinators
-                      ? `${1 + coordinators.length} user(s)`
-                      : "1 user max"}
-                  </span>
-                </div>
-
-                {tierEntitlements.canInviteCoordinators && (
-                  <div className="mt-4 space-y-3">
-                    <p className="text-xs" style={{ color: palette.muted }}>
-                      Add family members or planners by email. Once they sign in on Eventic with that email, this event appears in their dashboard automatically.
-                    </p>
-                    {isOwner && (
-                      <form onSubmit={handleAddCoordinator} className="grid gap-2 sm:grid-cols-5">
-                        <input
-                          type="text"
-                          value={coordName}
-                          onChange={(e) => setCoordName(e.target.value)}
-                          placeholder="Name (optional)"
-                          className="rounded-xl border px-3 py-2 text-xs sm:col-span-2"
-                          style={{ borderColor: palette.border }}
-                        />
-                        <input
-                          required
-                          type="email"
-                          value={coordEmail}
-                          onChange={(e) => setCoordEmail(e.target.value)}
-                          placeholder="planner@email.com"
-                          className="rounded-xl border px-3 py-2 text-xs sm:col-span-2"
-                          style={{ borderColor: palette.border }}
-                        />
-                        <button
-                          type="submit"
-                          disabled={coordBusy}
-                          className="inline-flex items-center justify-center gap-1 rounded-xl px-3 py-2 text-xs font-bold text-white disabled:opacity-60"
-                          style={{ backgroundColor: palette.accent }}
-                        >
-                          <UserPlus className="h-3.5 w-3.5" />
-                          Add
-                        </button>
-                      </form>
-                    )}
-
-                    <div className="space-y-2">
-                      {coordinators.map((c) => (
-                        <div
-                          key={c.id}
-                          className="flex items-center justify-between gap-2 rounded-xl px-3.5 py-2.5 text-xs"
-                          style={{ backgroundColor: palette.bg }}
-                        >
-                          <div className="min-w-0">
-                            <p className="truncate font-bold">{c.fullName || c.email}</p>
-                            <p className="truncate text-[11px]" style={{ color: palette.muted }}>
-                              {c.email}
-                            </p>
-                          </div>
-                          {isOwner && (
-                            <button
-                              type="button"
-                              disabled={coordBusy}
-                              onClick={() => handleRemoveCoordinator(c.id)}
-                              className="shrink-0 rounded-full p-1.5 text-red-600 transition hover:bg-red-50"
-                              aria-label={`Remove ${c.email}`}
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </button>
-                          )}
-                        </div>
-                      ))}
-                      {coordinators.length === 0 && (
-                        <p className="text-xs" style={{ color: palette.muted }}>
-                          No co-hosts added yet. Add an email above to share dashboard access.
-                        </p>
-                      )}
-                    </div>
-                  </div>
-                )}
-              </div>
-              )}
-            </div>
-
-            <div className="grid gap-6 lg:grid-cols-2">
-              <div
-                className="rounded-3xl border bg-white p-6"
-                style={{ borderColor: palette.border }}
-              >
-                <div className="flex items-center justify-between">
-                  <h2 className="font-display text-xl font-semibold">Recent RSVPs</h2>
-                  <button
-                    type="button"
-                    onClick={() => setTab("guests")}
-                    className="text-xs font-bold hover:underline"
-                    style={{ color: palette.accent }}
-                  >
-                    View All
-                  </button>
-                </div>
-                <div className="mt-4 space-y-3">
-                  {bundle.rsvps.slice(0, 5).map((r) => (
-                    <div
-                      key={r.id}
-                      className="flex items-center justify-between rounded-2xl px-4 py-3 text-sm"
-                      style={{ backgroundColor: palette.bg }}
-                    >
-                      <div>
-                        <p className="font-bold">{r.guestName}</p>
-                        <p className="text-xs" style={{ color: palette.muted }}>
-                          {r.guestsCount} seat(s) · {r.partySide}
-                        </p>
-                      </div>
-                      <span
-                        className="rounded-full bg-white px-3 py-1 font-mono text-xs font-bold"
-                        style={{ color: palette.accent }}
-                      >
-                        {r.accessCode}
-                      </span>
-                    </div>
-                  ))}
-                  {bundle.rsvps.length === 0 && (
-                    <p className="text-sm" style={{ color: palette.muted }}>
-                      No RSVPs yet. Share your link to start taking slots.
-                    </p>
-                  )}
-                </div>
-              </div>
-
-              <div
-                className="rounded-3xl border bg-white p-6"
-                style={{ borderColor: palette.border }}
-              >
-                <div className="flex items-center justify-between">
-                  <h2 className="font-display text-xl font-semibold">
-                    Recent Gifts &amp; Cash
-                  </h2>
-                  <button
-                    type="button"
-                    onClick={() => setTab("gifts")}
-                    className="text-xs font-bold hover:underline"
-                    style={{ color: palette.accent }}
-                  >
-                    Open Registry
-                  </button>
-                </div>
-                <div className="mt-4 space-y-3">
-                  {bundle.pledges.slice(0, 3).map((p) => (
-                    <div
-                      key={p.id}
-                      className="flex items-center justify-between rounded-2xl px-4 py-3 text-sm"
-                      style={{ backgroundColor: palette.bg }}
-                    >
-                      <div>
-                        <p className="font-bold">
-                          {p.giftTitle}
-                          {p.pledgeType === "custom_item" && (
-                            <span
-                              className="ml-2 rounded-full px-2 py-0.5 text-[10px]"
-                              style={{
-                                backgroundColor: palette.accent,
-                                color: palette.accentOnText,
-                              }}
-                            >
-                              Off-List
-                            </span>
-                          )}
-                        </p>
-                        <p className="text-xs" style={{ color: palette.muted }}>
-                          {p.guestName} · {p.pledgeType.replace("_", " ")}
-                        </p>
-                      </div>
-                      <span className="text-xs font-bold" style={{ color: palette.accent }}>
-                        {p.amountNgn > 0 ? formatNgn(p.amountNgn) : "Item"}
-                      </span>
-                    </div>
-                  ))}
-                  {bundle.cashGifts.slice(0, 2).map((c) => (
-                    <div
-                      key={c.id}
-                      className="flex items-center justify-between rounded-2xl bg-emerald-50/75 px-4 py-3 text-sm"
-                    >
-                      <div>
-                        <p className="font-bold">Cash · {c.guestName}</p>
-                        <p className="text-xs text-neutral-600">
-                          {c.paymentStatus === "paid" ? "Paid Online" : "Pledged"}
-                        </p>
-                      </div>
-                      <span className="font-bold text-emerald-700">
-                        {formatNgn(c.amountNgn)}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </div>
+                }
+                items={[
+                  { label: copied ? "Copied" : "Copy guest link", icon: <Copy className="h-4 w-4" />, onSelect: handleCopyLink },
+                  {
+                    label: "Send on WhatsApp",
+                    icon: <MessageCircle className="h-4 w-4" />,
+                    onSelect: () =>
+                      window.open(
+                        `https://wa.me/?text=${encodeURIComponent(
+                          `You are invited to ${bundle.event.title}. Book your seat: ${window.location.origin}/${bundle.event.slug}`
+                        )}`,
+                        "_blank",
+                        "noopener"
+                      ),
+                  },
+                  { label: "Open the site", icon: <ExternalLink className="h-4 w-4" />, href: `/${bundle.event.slug}` },
+                  {
+                    label: bundle.event.isPublished ? "Take the site offline" : "Publish the site",
+                    icon: bundle.event.isPublished ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />,
+                    onSelect: handleTogglePublish,
+                  },
+                ]}
+              />
             </div>
           </div>
+          <div className="dk-tabs-scroll">
+            <TabPills label="Dashboard sections" items={pills(false)} active={tab} onChange={goTo} />
+          </div>
+        </div>
+
+        <div key={tab} className="dk-view">
+        {tab === "overview" && (
+          <EventOverview
+            bundle={bundle}
+            design={design}
+            totalSeats={totalSeats}
+            checkedIn={checkedInCount}
+            paidCash={paidCash}
+            pledgedCash={pledgedCash}
+            outfitRevenue={outfitRevenue}
+            coordinators={coordinators}
+            isOwner={isOwner}
+            copied={copied}
+            upgradeCost={{ royal: upgradeDiffToPopular, grand: upgradeDiffToGrand }}
+            coordForm={{
+              name: coordName,
+              email: coordEmail,
+              busy: coordBusy,
+              setName: setCoordName,
+              setEmail: setCoordEmail,
+              submit: handleAddCoordinator,
+              remove: handleRemoveCoordinator,
+            }}
+            go={goTo}
+            onCopy={handleCopyLink}
+            onPublish={handleTogglePublish}
+            onUpgrade={openUpgradeModal}
+          />
+        )}
+
+        {tab === "design" && (
+          <DesignStudio
+            bundle={bundle}
+            design={design}
+            onBundle={(patch) => setBundle((b) => ({ ...b, ...patch }))}
+            notify={showToast}
+          />
         )}
 
         {/* ================= DETAILS, 2-COLOUR THEME & SCHEDULE ================= */}
         {tab === "details" && (
           <form onSubmit={handleSaveDetails} className="space-y-6">
+            <div className="dk-tabs-scroll !mx-0 !mb-5 !mt-0 !block !px-0">
+              <TabPills label="Event details" className="gap-1 rounded-full bg-[var(--ui-deep)] p-1" items={DETAILS_PARTS} active={part} onChange={setPart} />
+            </div>
+
+            <section className="dk-card p-6" hidden={part !== "when"}>
+              <h2 className="font-display text-3xl">Date and time</h2>
+              <p className="mt-1 text-sm text-[var(--ui-muted)]">
+                The countdown and calendar reminders on your site follow this. Times are Nigerian time.
+              </p>
+              <div className="mt-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                <label className="block text-sm font-semibold">
+                  Date
+                  <input type="date" required value={eventAt.slice(0, 10)} onChange={(e) => setEventAt(e.target.value ? `${e.target.value}T${eventAt.slice(11, 16) || "11:00"}` : "")} className="mt-1.5 min-h-[48px] w-full rounded-xl border px-3.5" />
+                </label>
+                <label className="block text-sm font-semibold">
+                  Starts
+                  <input type="time" required value={eventAt.slice(11, 16)} onChange={(e) => e.target.value && setEventAt(`${eventAt.slice(0, 10)}T${e.target.value}`)} className="mt-1.5 min-h-[48px] w-full rounded-xl border px-3.5" />
+                </label>
+                <label className="block text-sm font-semibold">
+                  Ends
+                  <input type="time" value={to24h(endTime)} onChange={(e) => setEndTime(to12h(e.target.value))} className="mt-1.5 min-h-[48px] w-full rounded-xl border px-3.5" />
+                </label>
+                <label className="block text-sm font-semibold">
+                  Guests reply by
+                  <input type="date" max={eventAt.slice(0, 10)} value={replyBy} onChange={(e) => setReplyBy(e.target.value)} className="mt-1.5 min-h-[48px] w-full rounded-xl border px-3.5" />
+                </label>
+              </div>
+            </section>
             {/* 2-Colour Theme & Event Type */}
-            <div
-              className="rounded-3xl border bg-white p-6"
+            <div hidden={part !== "look"}
+              className="dk-card p-6"
               style={{ borderColor: palette.border }}
             >
               <h2 className="font-display text-2xl font-semibold">
                 Event Colours &amp; Type
               </h2>
-              <p className="mt-1 text-xs" style={{ color: palette.muted }}>
+              <p className="mt-1 text-[13px]" style={{ color: palette.muted }}>
                 Choose your event type and two colours. Both your guest site and this dashboard
                 adapt automatically, and your cursor trail matches the event type.
               </p>
@@ -1736,7 +1292,7 @@ export function EventDashboardClient({
                     key={key}
                     type="button"
                     onClick={() => setEventType(key)}
-                    className="rounded-xl border px-3 py-2 text-xs font-bold transition"
+                    className="rounded-xl border px-3 py-2 text-[13px] font-bold mk-press"
                     style={
                       eventType === key
                         ? {
@@ -1766,8 +1322,8 @@ export function EventDashboardClient({
             </div>
 
             {/* Event Details */}
-            <div
-              className="rounded-3xl border bg-white p-6"
+            <div hidden={part !== "when"}
+              className="dk-card p-6"
               style={{ borderColor: palette.border }}
             >
               <h2 className="font-display text-2xl font-semibold">
@@ -1775,7 +1331,7 @@ export function EventDashboardClient({
               </h2>
               <div className="mt-5 grid gap-4 sm:grid-cols-2">
                 <div>
-                  <label className="text-xs font-bold" style={{ color: palette.muted }}>
+                  <label className="text-[13px] font-bold" style={{ color: palette.muted }}>
                     Event Title
                   </label>
                   <input
@@ -1786,7 +1342,7 @@ export function EventDashboardClient({
                   />
                 </div>
                 <div>
-                  <label className="text-xs font-bold" style={{ color: palette.muted }}>
+                  <label className="text-[13px] font-bold" style={{ color: palette.muted }}>
                     Subtitle
                   </label>
                   <input
@@ -1797,7 +1353,7 @@ export function EventDashboardClient({
                   />
                 </div>
                 <div>
-                  <label className="text-xs font-bold" style={{ color: palette.muted }}>
+                  <label className="text-[13px] font-bold" style={{ color: palette.muted }}>
                     Celebrant Name(s)
                   </label>
                   <input
@@ -1806,29 +1362,32 @@ export function EventDashboardClient({
                     className="mt-1 w-full rounded-xl border px-3.5 py-2.5 text-sm"
                     style={{ borderColor: palette.border }}
                   />
-                  <p className="mt-1 text-[11px]" style={{ color: palette.muted }}>
+                  <p className="mt-1 text-xs" style={{ color: palette.muted }}>
                     Updating celebrant name(s) keeps Event Title in sync automatically.
                   </p>
                 </div>
                 <div>
-                  <label className="text-xs font-bold" style={{ color: palette.muted }}>
-                    Hashtag (Controls Your Guest URL)
+                  <label className="text-[13px] font-bold" style={{ color: palette.muted }}>
+                    Hashtag and link
+                    <input
+                      value={hashtag}
+                      onChange={(e) => setHashtag(e.target.value)}
+                      className="mt-1 w-full rounded-xl border px-3.5 py-2.5 text-sm"
+                    />
                   </label>
-                  <input
-                    value={hashtag}
-                    onChange={(e) => setHashtag(e.target.value)}
-                    className="mt-1 w-full rounded-xl border px-3.5 py-2.5 text-sm"
-                    style={{ borderColor: palette.border }}
-                  />
-                  <p className="mt-1 font-mono text-[11px]" style={{ color: palette.accent }}>
-                    Live link: /{previewSlug}
-                    {previewSlug !== bundle.event.slug
-                      ? ` (saving retires /${bundle.event.slug})`
-                      : ""}
+                  <p className="mt-1.5 text-sm text-[var(--ui-muted)]">
+                    {previewSlug === bundle.event.slug || hashtag === bundle.event.hashtag
+                      ? `Guests open /${bundle.event.slug}`
+                      : `Your link would become /${previewSlug}. Invitations already sent will still open.`}
                   </p>
+                  {hashtag !== bundle.event.hashtag && (
+                    <HoldToConfirm className="dk-hold mt-2" onConfirm={handleChangeLink}>
+                      Hold to change it
+                    </HoldToConfirm>
+                  )}
                 </div>
                 <div>
-                  <label className="text-xs font-bold" style={{ color: palette.muted }}>
+                  <label className="text-[13px] font-bold" style={{ color: palette.muted }}>
                     Venue Name
                   </label>
                   <input
@@ -1839,7 +1398,7 @@ export function EventDashboardClient({
                   />
                 </div>
                 <div>
-                  <label className="text-xs font-bold" style={{ color: palette.muted }}>
+                  <label className="text-[13px] font-bold" style={{ color: palette.muted }}>
                     City
                   </label>
                   <input
@@ -1850,7 +1409,7 @@ export function EventDashboardClient({
                   />
                 </div>
                 <div className="sm:col-span-2">
-                  <label className="text-xs font-bold" style={{ color: palette.muted }}>
+                  <label className="text-[13px] font-bold" style={{ color: palette.muted }}>
                     Street Address
                   </label>
                   <input
@@ -1860,36 +1419,22 @@ export function EventDashboardClient({
                     className="mt-1 w-full rounded-xl border px-3.5 py-2.5 text-sm"
                     style={{ borderColor: palette.border }}
                   />
-                  <p className="mt-1 text-[11px]" style={{ color: palette.muted }}>
+                  <p className="mt-1 text-xs" style={{ color: palette.muted }}>
                     Updating Venue Name, Street Address, or City automatically updates your
                     Google Maps Directions link below.
                   </p>
                 </div>
                 <div className="sm:col-span-2">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <label className="text-xs font-bold" style={{ color: palette.muted }}>
+                    <label className="text-[13px] font-bold" style={{ color: palette.muted }}>
                       Dress Code Note
                     </label>
-                    <button
-                      type="button"
+                    <SquashToggle
+                      label="Show dress code to guests"
+                      checked={enableDressCode}
                       disabled={togglingSection === "enableDressCode"}
-                      onClick={() =>
-                        handleQuickToggleSection(
-                          "enableDressCode",
-                          !enableDressCode,
-                          "Dress Code section"
-                        )
-                      }
-                      className={`rounded-full px-3 py-1 text-[10px] font-bold transition ${
-                        enableDressCode
-                          ? "bg-emerald-100 text-emerald-800 hover:bg-emerald-200"
-                          : "bg-amber-100 text-amber-900 hover:bg-amber-200"
-                      }`}
-                    >
-                      {enableDressCode
-                        ? "Dress Code: Live (Click to Disable)"
-                        : "Dress Code: Disabled (Click to Enable)"}
-                    </button>
+                      onChange={(on) => handleQuickToggleSection("enableDressCode", on, "Dress Code section")}
+                    />
                   </div>
                   <textarea
                     rows={2}
@@ -1901,25 +1446,30 @@ export function EventDashboardClient({
                 </div>
               </div>
 
+            </div>
+
+            <div hidden={part !== "payments"}
+              className="dk-card p-6"
+            >
               {/* Bank details & toggles */}
-              <div className="mt-6 grid gap-6 border-t pt-5 sm:grid-cols-2" style={{ borderColor: palette.border }}>
+              <div className="max-w-xl" style={{ borderColor: palette.border }}>
                 <div>
-                  <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider" style={{ color: palette.muted }}>
+                  <p className="flex items-center gap-1.5 text-[13px] font-bold" style={{ color: palette.muted }}>
                     <Landmark className="h-3.5 w-3.5" style={{ color: palette.accent }} />
-                    Automatic Bank Payouts
+                    Where guest payments go
                   </p>
-                  <p className="mt-1 text-[11px]" style={{ color: palette.muted }}>
-                    Connect your bank once — cash gifts and outfit payments settle automatically
-                    into your account.
+                  <p className="mt-1 text-xs" style={{ color: palette.muted }}>
+                    Paystack processes gift contributions and outfit orders, and settles them to the
+                    account you add here.
                   </p>
                   {subaccountCode && (
-                    <div className="mt-2 space-y-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-[11px] font-semibold text-emerald-900">
+                    <div className="mt-2 space-y-2 rounded-xl border border-emerald-300/40 bg-emerald-400/15 px-3 py-2.5 text-xs font-semibold text-emerald-200">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <span>
-                          Automatic Payouts Synced · {bankName || "Connected Bank"} (****
+                          Connected through Paystack: {bankName || "Connected Bank"} (****
                           {accountNumber.slice(-4)})
                         </span>
-                        <span className="rounded-full bg-white px-2 py-0.5 font-mono text-[10px] text-emerald-800">
+                        <span className="rounded-full bg-[var(--ui-panel)] px-2 py-0.5 font-mono text-xs text-emerald-200">
                           {subaccountCode}
                         </span>
                       </div>
@@ -1927,17 +1477,17 @@ export function EventDashboardClient({
                         type="button"
                         disabled={verifyingBankSync}
                         onClick={handleVerifyBankSync}
-                        className="inline-flex items-center gap-1.5 rounded-full border border-emerald-300 bg-white px-3 py-1 text-[10px] font-bold text-emerald-900 transition hover:bg-emerald-100 disabled:opacity-60"
+                        className="inline-flex items-center gap-1.5 rounded-full border border-emerald-300/40 bg-[var(--ui-panel)] px-3 py-1 text-xs font-bold text-emerald-200 mk-press hover:bg-emerald-400/25 disabled:opacity-60"
                       >
                         <RefreshCw
                           className={`h-3 w-3 ${verifyingBankSync ? "animate-spin" : ""}`}
                         />
-                        {verifyingBankSync ? "Checking Live Sync..." : "Verify Live Sync"}
+                        {verifyingBankSync ? "Checking" : "Check connection"}
                       </button>
                       {bankSyncReport && (
                         <p
-                          className={`text-[11px] ${
-                            bankSyncReport.synced ? "text-emerald-800" : "text-amber-800"
+                          className={`text-xs ${
+                            bankSyncReport.synced ? "text-emerald-200" : "text-amber-200"
                           }`}
                         >
                           {bankSyncReport.message}
@@ -1954,7 +1504,7 @@ export function EventDashboardClient({
                         const found = banks.find((b) => b.code === code);
                         if (found) setBankName(found.name);
                       }}
-                      className="w-full rounded-xl border bg-white px-3 py-2 text-xs font-medium"
+                      className="w-full rounded-xl border bg-[var(--ui-panel)] px-3 py-2 text-[13px] font-medium"
                       style={{ borderColor: palette.border }}
                     >
                       {banks.length === 0 ? (
@@ -1972,108 +1522,78 @@ export function EventDashboardClient({
                       onChange={(e) => setAccountNumber(e.target.value)}
                       placeholder="10-digit NUBAN Account Number"
                       maxLength={10}
-                      className="w-full rounded-xl border px-3 py-2 text-xs font-mono"
+                      className="w-full rounded-xl border px-3 py-2 text-[13px] font-mono"
                       style={{ borderColor: palette.border }}
                     />
                     <input
                       value={accountName}
                       onChange={(e) => setAccountName(e.target.value)}
                       placeholder="Account Holder Name"
-                      className="w-full rounded-xl border px-3 py-2 text-xs"
+                      className="w-full rounded-xl border px-3 py-2 text-[13px]"
                       style={{ borderColor: palette.border }}
                     />
                     <button
                       type="button"
                       disabled={connectingBank}
                       onClick={handleConnectAutoPayout}
-                      className="w-full rounded-full px-4 py-2 text-xs font-bold transition hover:opacity-90 disabled:opacity-50"
+                      className="w-full rounded-full px-4 py-2 text-[13px] font-bold mk-press hover:opacity-90 disabled:opacity-50"
                       style={{
                         backgroundColor: palette.accent,
                         color: palette.accentOnText,
                       }}
                     >
                       {connectingBank
-                        ? "Verifying & Connecting Bank..."
+                        ? "Checking your account"
                         : subaccountCode
-                        ? "Update Payout Bank Account"
-                        : "Connect Bank for Automatic Payouts"}
+                        ? "Change account"
+                        : "Add account"}
                     </button>
                   </div>
                 </div>
+              </div>
+            </div>
 
-                <div className="space-y-3 text-xs font-semibold">
-                  <p className="text-xs font-bold uppercase tracking-wider" style={{ color: palette.muted }}>
+            <div hidden={part !== "look"}
+              className="dk-card p-6"
+            >
+              {/* Cover Photos, Audio & Note */}
+              <div
+                className="grid gap-5 sm:grid-cols-2"
+                style={{ borderColor: palette.border }}
+              >
+                <div className="space-y-3 text-[13px] font-semibold">
+                  <p className="text-[13px] font-bold" style={{ color: palette.muted }}>
                     Page Extras &amp; Overlays
                   </p>
                   {tierEntitlements.canUseWelcomeCurtain ? (
-                    <label className="flex items-center gap-2">
-                      <input
-                        type="checkbox"
-                        checked={enableWelcomeCurtain}
-                        onChange={(e) =>
-                          handleQuickToggleSection(
-                            "enableWelcomeCurtain",
-                            e.target.checked,
-                            "Entry Welcome Curtain"
-                          )
-                        }
-                        style={{ accentColor: palette.accent }}
-                      />
+                    <span className="flex items-center justify-between gap-3 text-sm">
                       Show entry welcome curtain
-                    </label>
+                      <SquashToggle checked={enableWelcomeCurtain} label="Show entry welcome curtain" onChange={(v) => handleQuickToggleSection("enableWelcomeCurtain", v, "Entry Welcome Curtain")} />
+                    </span>
                   ) : null}
-                  <label className="flex items-center gap-2">
-                    <input
-                      type="checkbox"
-                      checked={enableWishes}
-                      onChange={(e) =>
-                        handleQuickToggleSection(
-                          "enableWishes",
-                          e.target.checked,
-                          "Guest Wishes Wall"
-                        )
-                      }
-                      style={{ accentColor: palette.accent }}
-                    />
-                    Show Guest Wishes wall on event site
-                  </label>
-                  <label className="flex items-center gap-2">
-                    <input
-                      type="checkbox"
-                      checked={enableDressCode}
-                      onChange={(e) =>
-                        handleQuickToggleSection(
-                          "enableDressCode",
-                          e.target.checked,
-                          "Dress Code & Colour Swatches"
-                        )
-                      }
-                      style={{ accentColor: palette.accent }}
-                    />
-                    Show Dress Code &amp; Colour Swatches
-                  </label>
+                  <span className="flex items-center justify-between gap-3 text-sm">
+                      Show Guest Wishes wall on event site
+                      <SquashToggle checked={enableWishes} label="Show Guest Wishes wall on event site" onChange={(v) => handleQuickToggleSection("enableWishes", v, "Guest Wishes Wall")} />
+                    </span>
+                  <span className="flex items-center justify-between gap-3 text-sm">
+                      Show Dress Code &amp; Colour Swatches
+                      <SquashToggle checked={enableDressCode} label="Show Dress Code and Colour Swatches" onChange={(v) => handleQuickToggleSection("enableDressCode", v, "Dress Code & Colour Swatches")} />
+                    </span>
                 </div>
-              </div>
-
-              {/* Cover Photos, Audio & Note */}
-              <div
-                className="mt-6 grid gap-4 border-t pt-5 sm:grid-cols-2"
-                style={{ borderColor: palette.border }}
-              >
                 <div>
-                  <label className="text-xs font-bold" style={{ color: palette.muted }}>
-                    Venue Backdrop Photo
+                  <label className="text-[13px] font-bold" style={{ color: palette.muted }}>
+                    Venue picture (optional)
                   </label>
                   <div className="mt-1.5 flex items-center gap-2">
                     <input
                       value={venueImageUrl}
                       onChange={(e) => setVenueImageUrl(e.target.value)}
                       placeholder="Photo URL or upload"
-                      className="flex-1 rounded-xl border px-3 py-2 text-xs"
+                      className="flex-1 rounded-xl border px-3 py-2 text-[13px]"
                       style={{ borderColor: palette.border }}
                     />
                     <label
-                      className="inline-flex cursor-pointer items-center gap-1 rounded-xl px-3 py-2 text-xs font-bold"
+                      className="inline-flex cursor-pointer items-center gap-1 rounded-xl px-3 py-2 text-[13px] font-bold"
                       style={{
                         backgroundColor: palette.accentSoft,
                         color: palette.accent,
@@ -2094,40 +1614,6 @@ export function EventDashboardClient({
                   </div>
                 </div>
 
-                <div>
-                  <label className="text-xs font-bold" style={{ color: palette.muted }}>
-                    Hero Cover Photo (Card Preview)
-                  </label>
-                  <div className="mt-1.5 flex items-center gap-2">
-                    <input
-                      value={heroImageUrl}
-                      onChange={(e) => setHeroImageUrl(e.target.value)}
-                      placeholder="Photo URL or upload"
-                      className="flex-1 rounded-xl border px-3 py-2 text-xs"
-                      style={{ borderColor: palette.border }}
-                    />
-                    <label
-                      className="inline-flex cursor-pointer items-center gap-1 rounded-xl px-3 py-2 text-xs font-bold"
-                      style={{
-                        backgroundColor: palette.accentSoft,
-                        color: palette.accent,
-                      }}
-                    >
-                      <Upload className="h-3.5 w-3.5" />
-                      {uploadingCover ? "..." : "Upload"}
-                      <input
-                        type="file"
-                        accept="image/*"
-                        className="hidden"
-                        onChange={(e) => {
-                          const f = e.target.files?.[0];
-                          if (f) handleImageUpload(f, setHeroImageUrl, setUploadingCover);
-                        }}
-                      />
-                    </label>
-                  </div>
-                </div>
-
                 <div className="sm:col-span-2">
                   <div
                     className="rounded-2xl border p-4 sm:p-5"
@@ -2139,21 +1625,18 @@ export function EventDashboardClient({
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
                         <Music className="h-4 w-4" style={{ color: palette.accent }} />
-                        <p className="text-xs font-bold uppercase tracking-wider">
+                        <p className="text-[13px] font-bold">
                           Story &amp; Background Music
                         </p>
                       </div>
                       {audioUrl && (
-                        <button
-                          type="button"
-                          onClick={handleRemoveEventMusic}
-                          className="text-[11px] font-bold text-red-600 hover:underline"
-                        >
-                          Remove Music
-                        </button>
+                        <HoldToConfirm className="dk-hold" onConfirm={handleRemoveEventMusic}>
+                            <Trash2 className="h-4 w-4" />
+                            Remove music
+                          </HoldToConfirm>
                       )}
                     </div>
-                    <p className="mt-1 text-[11px]" style={{ color: palette.muted }}>
+                    <p className="mt-1 text-xs" style={{ color: palette.muted }}>
                       {tierEntitlements.canUploadCustomMusic
                         ? tierEntitlements.songsPerCategory === null
                           ? "Every song in our library is yours to use. You can also upload your own audio file or paste a direct .mp3 link below."
@@ -2163,8 +1646,8 @@ export function EventDashboardClient({
 
 
                     {audioUrl && (
-                      <div className="mt-3 rounded-xl border border-emerald-200 bg-emerald-50/80 p-3">
-                        <p className="text-[11px] font-bold text-emerald-900">
+                      <div className="mt-3 rounded-xl border border-emerald-300/40 bg-emerald-400/15 p-3">
+                        <p className="text-xs font-bold text-emerald-200">
                           Currently Attached Soundtrack
                           {(() => {
                             const matched = libraryTracks.find(
@@ -2193,7 +1676,7 @@ export function EventDashboardClient({
                           value={musicQuery}
                           onChange={(e) => setMusicQuery(e.target.value)}
                           placeholder="Search songs by title, artist, genre, or mood..."
-                          className="w-full rounded-xl border bg-white py-2 pl-9 pr-3.5 text-xs outline-none"
+                          className="w-full rounded-xl border bg-[var(--ui-panel)] py-2 pl-9 pr-3.5 text-[13px] outline-none"
                           style={{ borderColor: palette.border }}
                         />
                       </div>
@@ -2213,7 +1696,7 @@ export function EventDashboardClient({
                               key={cat}
                               type="button"
                               onClick={() => setMusicCategoryFilter(cat)}
-                              className="rounded-full px-3 py-1 text-[11px] font-bold transition"
+                              className="rounded-full px-3 py-1 text-xs font-bold mk-press"
                               style={
                                 active
                                   ? {
@@ -2234,7 +1717,7 @@ export function EventDashboardClient({
 
                       {filteredMusicTracks.length === 0 ? (
                         <p
-                          className="rounded-xl border border-dashed bg-white/70 px-4 py-4 text-center text-xs"
+                          className="rounded-xl border border-dashed bg-[var(--ui-panel)] px-4 py-4 text-center text-[13px]"
                           style={{ borderColor: palette.border, color: palette.muted }}
                         >
                           {libraryTracks.length === 0
@@ -2249,7 +1732,7 @@ export function EventDashboardClient({
                             return (
                               <div
                                 key={track.id}
-                                className={`rounded-xl border bg-white p-3 ${
+                                className={`rounded-xl border bg-[var(--ui-deep)] p-3 ${
                                   isTrackLocked ? "opacity-75" : ""
                                 }`}
                                 style={{
@@ -2260,7 +1743,7 @@ export function EventDashboardClient({
                               >
                                 <div className="flex flex-wrap items-center justify-between gap-2">
                                   <div className="min-w-0">
-                                    <p className="truncate text-xs font-bold">
+                                    <p className="truncate text-[13px] font-bold">
                                       {track.title}
                                       {track.artist ? (
                                         <span
@@ -2273,7 +1756,7 @@ export function EventDashboardClient({
                                       ) : null}
                                     </p>
                                     <p
-                                      className="text-[10px]"
+                                      className="text-xs"
                                       style={{ color: palette.muted }}
                                     >
                                       {track.category}
@@ -2286,7 +1769,7 @@ export function EventDashboardClient({
                                     <button
                                       type="button"
                                       onClick={() => openUpgradeModal("royal")}
-                                      className="inline-flex shrink-0 items-center gap-1 rounded-full bg-amber-100 px-3 py-1.5 text-[11px] font-bold text-amber-950 transition hover:bg-amber-200"
+                                      className="inline-flex shrink-0 items-center gap-1 rounded-full bg-amber-400/15 px-3 py-1.5 text-xs font-bold text-amber-200 mk-press hover:bg-amber-400/25"
                                     >
                                       <Lock className="h-3 w-3" />
                                       Popular+
@@ -2296,7 +1779,7 @@ export function EventDashboardClient({
                                       type="button"
                                       disabled={attachingTrackId === track.id}
                                       onClick={() => handleAttachLibrarySong(track)}
-                                      className="shrink-0 rounded-full px-3.5 py-1.5 text-[11px] font-bold transition hover:opacity-90 disabled:opacity-60"
+                                      className="shrink-0 rounded-full px-3.5 py-1.5 text-xs font-bold mk-press hover:opacity-90 disabled:opacity-60"
                                       style={
                                         isAttached
                                           ? {
@@ -2336,13 +1819,13 @@ export function EventDashboardClient({
                         <div className="space-y-3">
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <label
-                              className="text-[11px] font-bold"
+                              className="text-xs font-bold"
                               style={{ color: palette.muted }}
                             >
                               Upload your own song (.mp3, .m4a, .wav — up to 20MB)
                             </label>
                             <label
-                              className="inline-flex cursor-pointer items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[11px] font-bold transition hover:opacity-90"
+                              className="inline-flex cursor-pointer items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold mk-press hover:opacity-90"
                               style={{
                                 backgroundColor: palette.accent,
                                 color: palette.accentOnText,
@@ -2365,7 +1848,7 @@ export function EventDashboardClient({
                           </div>
                           <div>
                             <label
-                              className="text-[11px] font-bold"
+                              className="text-xs font-bold"
                               style={{ color: palette.muted }}
                             >
                               Or paste a custom direct audio URL (.mp3)
@@ -2374,14 +1857,14 @@ export function EventDashboardClient({
                               value={audioUrl}
                               onChange={(e) => setAudioUrl(e.target.value)}
                               placeholder="https://example.com/song.mp3"
-                              className="mt-1 w-full rounded-xl border bg-white px-3.5 py-2 text-xs"
+                              className="mt-1 w-full rounded-xl border bg-[var(--ui-panel)] px-3.5 py-2 text-[13px]"
                               style={{ borderColor: palette.border }}
                             />
                           </div>
                         </div>
                       ) : (
-                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                          <span className="inline-flex items-center gap-1.5 font-semibold text-amber-900">
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-[13px]">
+                          <span className="inline-flex items-center gap-1.5 font-semibold text-amber-200">
                             <Lock className="h-3.5 w-3.5" />
                             Uploading your own song requires Popular or Grand.
                           </span>
@@ -2400,40 +1883,40 @@ export function EventDashboardClient({
                 </div>
 
                 <div>
-                  <label className="text-xs font-bold" style={{ color: palette.muted }}>
+                  <label className="text-[13px] font-bold" style={{ color: palette.muted }}>
                     Welcome / Blessing Heading
                   </label>
                   <input
                     value={quoteEyebrow}
                     onChange={(e) => setQuoteEyebrow(e.target.value)}
                     placeholder="From Both Families"
-                    className="mt-1 w-full rounded-xl border px-3.5 py-2 text-xs"
+                    className="mt-1 w-full rounded-xl border px-3.5 py-2 text-[13px]"
                     style={{ borderColor: palette.border }}
                   />
                 </div>
 
                 <div>
-                  <label className="text-xs font-bold" style={{ color: palette.muted }}>
+                  <label className="text-[13px] font-bold" style={{ color: palette.muted }}>
                     Attribution
                   </label>
                   <input
                     value={quoteSource}
                     onChange={(e) => setQuoteSource(e.target.value)}
                     placeholder="Okafor & Adeyemi Families"
-                    className="mt-1 w-full rounded-xl border px-3.5 py-2 text-xs"
+                    className="mt-1 w-full rounded-xl border px-3.5 py-2 text-[13px]"
                     style={{ borderColor: palette.border }}
                   />
                 </div>
 
                 <div className="sm:col-span-2">
-                  <label className="text-xs font-bold" style={{ color: palette.muted }}>
+                  <label className="text-[13px] font-bold" style={{ color: palette.muted }}>
                     Welcome Note / Prayer Text
                   </label>
                   <textarea
                     rows={2}
                     value={quoteText}
                     onChange={(e) => setQuoteText(e.target.value)}
-                    className="mt-1 w-full rounded-xl border px-3.5 py-2 text-xs"
+                    className="mt-1 w-full rounded-xl border px-3.5 py-2 text-[13px]"
                     style={{ borderColor: palette.border }}
                   />
                 </div>
@@ -2441,7 +1924,7 @@ export function EventDashboardClient({
             </div>
 
             {/* Dedicated Event Directions & Google Maps Section */}
-            <div className="space-y-3">
+            <div hidden={part !== "when"} className="space-y-3">
               <SectionToggleBanner
                 title="Event Directions & Google Maps"
                 description="Control when guests see the Getting There directions box and Google Maps button (ideal for keeping directions hidden until a few days before the event)."
@@ -2454,13 +1937,10 @@ export function EventDashboardClient({
                     "Event Directions"
                   )
                 }
-                borderColor={palette.border}
-                accentColor={palette.accent}
-                accentOnText={palette.accentOnText}
               />
 
               <div
-                className={`rounded-3xl border bg-white p-6 transition ${
+                className={`rounded-[28px] border bg-[var(--ui-panel)] p-6 mk-press ${
                   enableDirections ? "" : "opacity-65"
                 }`}
                 style={{ borderColor: palette.border }}
@@ -2477,7 +1957,7 @@ export function EventDashboardClient({
                       href={mapUrl}
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-bold transition hover:bg-black/5"
+                      className="inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-[13px] font-bold mk-press hover:bg-white/10"
                       style={{ borderColor: palette.border, color: palette.accent }}
                     >
                       <MapPin className="h-3.5 w-3.5" />
@@ -2490,12 +1970,12 @@ export function EventDashboardClient({
                 <div className="mt-4 space-y-4">
                   <div>
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <label className="text-xs font-bold" style={{ color: palette.muted }}>
+                      <label className="text-[13px] font-bold" style={{ color: palette.muted }}>
                         Google Maps Directions Link
                       </label>
                       <div className="flex items-center gap-2">
                         <span
-                          className="rounded-full px-2.5 py-0.5 text-[10px] font-bold"
+                          className="rounded-full px-2.5 py-0.5 text-xs font-bold"
                           style={{
                             backgroundColor: palette.accentSoft,
                             color: palette.accent,
@@ -2518,7 +1998,7 @@ export function EventDashboardClient({
                                 )
                               );
                             }}
-                            className="text-[11px] font-bold underline"
+                            className="text-xs font-bold underline"
                             style={{ color: palette.accent }}
                           >
                             Reset to Auto Link
@@ -2545,17 +2025,17 @@ export function EventDashboardClient({
                         }
                       }}
                       placeholder="https://www.google.com/maps/dir/?api=1&destination=..."
-                      className="mt-1.5 w-full rounded-xl border px-3.5 py-2.5 font-mono text-xs"
+                      className="mt-1.5 w-full rounded-xl border px-3.5 py-2.5 font-mono text-[13px]"
                       style={{ borderColor: palette.border }}
                     />
-                    <p className="mt-1 text-[11px]" style={{ color: palette.muted }}>
+                    <p className="mt-1 text-xs" style={{ color: palette.muted }}>
                       Automatically generated as you type your Venue Name, Street Address,
                       and City. Edit or paste your own pin link anytime to override it.
                     </p>
                   </div>
 
                   <div>
-                    <label className="text-xs font-bold" style={{ color: palette.muted }}>
+                    <label className="text-[13px] font-bold" style={{ color: palette.muted }}>
                       Directions, Parking &amp; Local Landmarks
                     </label>
                     <textarea
@@ -2572,7 +2052,7 @@ export function EventDashboardClient({
             </div>
 
             {/* Family / Coordinator WhatsApp Contacts */}
-            <div className="space-y-3">
+            <div hidden={part !== "contacts"} className="space-y-3">
               <SectionToggleBanner
                 title="Contacts & Enquiries Section"
                 description="Show or hide your family and coordinator WhatsApp cards at the bottom of your event website."
@@ -2585,12 +2065,9 @@ export function EventDashboardClient({
                     "Contacts section"
                   )
                 }
-                borderColor={palette.border}
-                accentColor={palette.accent}
-                accentOnText={palette.accentOnText}
               />
               <div
-                className={`rounded-3xl border bg-white p-6 transition ${
+                className={`rounded-[28px] border bg-[var(--ui-panel)] p-6 mk-press ${
                   enableContacts ? "" : "opacity-65"
                 }`}
                 style={{ borderColor: palette.border }}
@@ -2607,7 +2084,7 @@ export function EventDashboardClient({
                       { side: "Enquiries", name: "", phone: "", role: "" },
                     ])
                   }
-                  className="inline-flex items-center gap-1 rounded-full px-3.5 py-2 text-xs font-bold transition"
+                  className="inline-flex items-center gap-1 rounded-full px-3.5 py-2 text-[13px] font-bold mk-press"
                   style={{
                     backgroundColor: palette.accentSoft,
                     color: palette.accent,
@@ -2636,7 +2113,7 @@ export function EventDashboardClient({
                         setContacts(next);
                       }}
                       placeholder="Group (Bride's Side)"
-                      className="rounded-xl border bg-white px-3 py-2 text-xs font-semibold sm:col-span-3"
+                      className="rounded-xl border bg-[var(--ui-panel)] px-3 py-2 text-[13px] font-semibold sm:col-span-3"
                       style={{ borderColor: palette.border }}
                     />
                     <input
@@ -2647,7 +2124,7 @@ export function EventDashboardClient({
                         setContacts(next);
                       }}
                       placeholder="Full Name"
-                      className="rounded-xl border bg-white px-3 py-2 text-xs sm:col-span-3"
+                      className="rounded-xl border bg-[var(--ui-panel)] px-3 py-2 text-[13px] sm:col-span-3"
                       style={{ borderColor: palette.border }}
                     />
                     <input
@@ -2658,7 +2135,7 @@ export function EventDashboardClient({
                         setContacts(next);
                       }}
                       placeholder="+234 803 000 0000"
-                      className="rounded-xl border bg-white px-3 py-2 text-xs sm:col-span-3"
+                      className="rounded-xl border bg-[var(--ui-panel)] px-3 py-2 text-[13px] sm:col-span-3"
                       style={{ borderColor: palette.border }}
                     />
                     <input
@@ -2669,17 +2146,13 @@ export function EventDashboardClient({
                         setContacts(next);
                       }}
                       placeholder="Role (Outfits, Venue)"
-                      className="rounded-xl border bg-white px-3 py-2 text-xs sm:col-span-2"
+                      className="rounded-xl border bg-[var(--ui-panel)] px-3 py-2 text-[13px] sm:col-span-2"
                       style={{ borderColor: palette.border }}
                     />
-                    <button
-                      type="button"
-                      onClick={() => setContacts(contacts.filter((_, i) => i !== idx))}
-                      className="flex items-center justify-center rounded-xl text-red-600 hover:bg-red-50 sm:col-span-1"
-                      aria-label="Remove contact"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
+                    <HoldToConfirm className="dk-hold sm:col-span-1" aria-label="Remove contact. Press and hold." onConfirm={() => setContacts(contacts.filter((_, i) => i !== idx))}>
+                          <Trash2 className="h-4 w-4" />
+                          Remove
+                        </HoldToConfirm>
                   </div>
                 ))}
               </div>
@@ -2687,7 +2160,7 @@ export function EventDashboardClient({
             </div>
 
             {/* Order of Events */}
-            <div className="space-y-3">
+            <div hidden={part !== "programme"} className="space-y-3">
               <SectionToggleBanner
                 title="Order of Events / Programme"
                 description="Disable while you are still finalizing your schedule, then enable whenever you want guests to see the programme."
@@ -2700,12 +2173,9 @@ export function EventDashboardClient({
                     "Order of Events section"
                   )
                 }
-                borderColor={palette.border}
-                accentColor={palette.accent}
-                accentOnText={palette.accentOnText}
               />
               <div
-                className={`rounded-3xl border bg-white p-6 transition ${
+                className={`rounded-[28px] border bg-[var(--ui-panel)] p-6 mk-press ${
                   enableSchedule ? "" : "opacity-65"
                 }`}
                 style={{ borderColor: palette.border }}
@@ -2730,7 +2200,7 @@ export function EventDashboardClient({
                       },
                     ])
                   }
-                  className="inline-flex items-center gap-1 rounded-full px-3.5 py-2 text-xs font-bold transition"
+                  className="inline-flex items-center gap-1 rounded-full px-3.5 py-2 text-[13px] font-bold mk-press"
                   style={{
                     backgroundColor: palette.accentSoft,
                     color: palette.accent,
@@ -2745,7 +2215,7 @@ export function EventDashboardClient({
                 {schedule.map((item, idx) => (
                   <div
                     key={item.id}
-                    className={`grid gap-3 rounded-2xl border p-4 transition sm:grid-cols-12 ${
+                    className={`grid gap-3 rounded-2xl border p-4 mk-press sm:grid-cols-12 ${
                       item.isHidden ? "opacity-55" : ""
                     }`}
                     style={{
@@ -2761,7 +2231,7 @@ export function EventDashboardClient({
                         setSchedule(next);
                       }}
                       placeholder="11:00 AM"
-                      className="rounded-xl border bg-white px-3 py-2 text-xs font-bold sm:col-span-2"
+                      className="rounded-xl border bg-[var(--ui-panel)] px-3 py-2 text-[13px] font-bold sm:col-span-2"
                       style={{ borderColor: palette.border }}
                     />
                     <input
@@ -2772,10 +2242,10 @@ export function EventDashboardClient({
                         setSchedule(next);
                       }}
                       placeholder="Programme item"
-                      className="rounded-xl border bg-white px-3 py-2 text-xs font-semibold sm:col-span-4"
+                      className="rounded-xl border bg-[var(--ui-panel)] px-3 py-2 text-[13px] font-semibold sm:col-span-4"
                       style={{ borderColor: palette.border }}
                     />
-                    <input
+                    <textarea rows={2}
                       value={item.description}
                       onChange={(e) => {
                         const next = [...schedule];
@@ -2783,7 +2253,7 @@ export function EventDashboardClient({
                         setSchedule(next);
                       }}
                       placeholder="Short details"
-                      className="rounded-xl border bg-white px-3 py-2 text-xs sm:col-span-4"
+                      className="rounded-xl border bg-[var(--ui-panel)] px-3 py-2 text-[13px] sm:col-span-4"
                       style={{ borderColor: palette.border }}
                     />
                     <button
@@ -2793,7 +2263,7 @@ export function EventDashboardClient({
                         next[idx] = { ...item, isHidden: !item.isHidden };
                         setSchedule(next);
                       }}
-                      className="flex items-center justify-center gap-1 rounded-xl border bg-white px-2 py-2 text-[11px] font-bold transition hover:bg-black/5 sm:col-span-1"
+                      className="flex items-center justify-center gap-1 rounded-xl border bg-[var(--ui-panel)] px-2 py-2 text-xs font-bold mk-press hover:bg-white/10 sm:col-span-1"
                       style={{
                         borderColor: palette.border,
                         color: item.isHidden ? palette.muted : palette.accent,
@@ -2805,32 +2275,25 @@ export function EventDashboardClient({
                       {item.isHidden ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                       <span className="sm:hidden">{item.isHidden ? "Hidden" : "Visible"}</span>
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => setSchedule(schedule.filter((_, i) => i !== idx))}
-                      className="flex items-center justify-center rounded-xl text-red-600 hover:bg-red-50 sm:col-span-1"
-                      aria-label="Remove schedule item"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
+                    <HoldToConfirm className="dk-hold sm:col-span-1" aria-label="Remove schedule item. Press and hold." onConfirm={() => setSchedule(schedule.filter((_, i) => i !== idx))}>
+                          <Trash2 className="h-4 w-4" />
+                          Remove
+                        </HoldToConfirm>
                   </div>
                 ))}
               </div>
             </div>
             </div>
 
-            <button
-              type="submit"
-              disabled={saving}
-              className="inline-flex items-center gap-2 rounded-full px-7 py-3.5 text-sm font-bold shadow-md transition hover:opacity-90 disabled:opacity-60"
-              style={{
-                backgroundColor: palette.accent,
-                color: palette.accentOnText,
-              }}
-            >
-              <Save className="h-4 w-4" />
-              {saving ? "Saving..." : "Save Changes"}
-            </button>
+            {unsaved && (
+              <div className="dk-savebar">
+                <p className="font-semibold">You have unsaved changes.</p>
+                <ProgressButton type="submit" busy={saving} className="dk-btn">
+                  <Save className="h-4 w-4" />
+                  Save changes
+                </ProgressButton>
+              </div>
+            )}
           </form>
         )}
 
@@ -2838,7 +2301,7 @@ export function EventDashboardClient({
         {tab === "guests" && (
           <div className="space-y-4">
             <SectionToggleBanner
-              title="Slot RSVP / Seat Booking Section"
+              title="Seat booking"
               description="Allow or pause new seat reservations on your public event website."
               enabled={enableRsvp}
               busy={togglingSection === "enableRsvp"}
@@ -2849,140 +2312,17 @@ export function EventDashboardClient({
                   "Slot RSVP section"
                 )
               }
-              borderColor={palette.border}
-              accentColor={palette.accent}
-              accentOnText={palette.accentOnText}
             />
 
-            <div
-              className="rounded-3xl border bg-white p-6"
-              style={{ borderColor: palette.border }}
-            >
-            <div className="flex flex-wrap items-center justify-between gap-4">
-              <div>
-                <h2 className="font-display text-2xl font-semibold">
-                  Booked Slots &amp; Check-In
-                </h2>
-                <p className="text-xs" style={{ color: palette.muted }}>
-                  {totalSeats} seats booked across {bundle.rsvps.length} RSVPs · {checkedInCount}{" "}
-                  checked in
-                </p>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <input
-                  value={guestSearch}
-                  onChange={(e) => setGuestSearch(e.target.value)}
-                  placeholder="Search name, code, phone..."
-                  className="rounded-full border px-4 py-2 text-xs outline-none"
-                  style={{ borderColor: palette.border }}
-                />
-                {tierEntitlements.canExportRsvpCsv && (
-                  <button
-                    type="button"
-                    onClick={handleExportCsv}
-                    className="inline-flex items-center gap-1.5 rounded-full border px-4 py-2 text-xs font-bold transition hover:bg-black/5"
-                    style={{ borderColor: palette.border }}
-                  >
-                    <Download className="h-3.5 w-3.5" />
-                    Export CSV
-                  </button>
-                )}
-              </div>
-            </div>
-
-            <p
-              className="mt-4 text-[11px] font-medium sm:hidden"
-              style={{ color: palette.muted }}
-            >
-              Slide table horizontally to view all columns →
-            </p>
-
-            <div
-              className="mt-3 overflow-x-auto rounded-2xl border sm:mt-6"
-              style={{ borderColor: palette.border }}
-            >
-              <table className="w-full min-w-[880px] border-collapse text-left text-sm">
-                <thead
-                  className="border-b text-[11px] font-bold uppercase tracking-wider"
-                  style={{
-                    borderColor: palette.border,
-                    backgroundColor: palette.bg,
-                    color: palette.muted,
-                  }}
-                >
-                  <tr>
-                    <th className="whitespace-nowrap px-4 py-3.5">Guest Name</th>
-                    <th className="whitespace-nowrap px-4 py-3.5">Contact</th>
-                    <th className="whitespace-nowrap px-4 py-3.5 text-center">Seats</th>
-                    <th className="whitespace-nowrap px-4 py-3.5">Group</th>
-                    <th className="whitespace-nowrap px-4 py-3.5">Access Code</th>
-                    <th className="whitespace-nowrap px-4 py-3.5">Dietary / Note</th>
-                    <th className="whitespace-nowrap px-4 py-3.5 text-right">Check-In</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y bg-white" style={{ borderColor: palette.border }}>
-                  {filteredRsvps.map((r) => (
-                    <tr key={r.id} className="transition hover:bg-black/[0.02]">
-                      <td className="whitespace-nowrap px-4 py-3.5 font-bold">
-                        {r.guestName}
-                      </td>
-                      <td
-                        className="whitespace-nowrap px-4 py-3.5 text-xs"
-                        style={{ color: palette.muted }}
-                      >
-                        <p className="font-medium" style={{ color: palette.ink }}>
-                          {r.guestPhone}
-                        </p>
-                        {r.guestEmail && <p>{r.guestEmail}</p>}
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-3.5 text-center font-bold">
-                        {r.guestsCount}
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-3.5 text-xs font-medium">
-                        {r.partySide}
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-3.5">
-                        <span
-                          className="inline-block rounded-full px-3 py-1 font-mono text-xs font-bold"
-                          style={{
-                            backgroundColor: palette.accentSoft,
-                            color: palette.accent,
-                          }}
-                        >
-                          {r.accessCode}
-                        </span>
-                      </td>
-                      <td
-                        className="max-w-[240px] whitespace-nowrap px-4 py-3.5 text-xs"
-                        style={{ color: palette.muted }}
-                      >
-                        {r.dietaryOrNote || "—"}
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-3.5 text-right">
-                        <button
-                          type="button"
-                          onClick={() => handleToggleCheckIn(r.id)}
-                          className={`whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
-                            r.checkedIn
-                              ? "bg-emerald-100 text-emerald-800 hover:bg-emerald-200"
-                              : "border hover:bg-black/5"
-                          }`}
-                          style={!r.checkedIn ? { borderColor: palette.border } : undefined}
-                        >
-                          {r.checkedIn ? "Checked In" : "Mark Arrived"}
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              {filteredRsvps.length === 0 && (
-                <p className="py-8 text-center text-sm" style={{ color: palette.muted }}>
-                  No matching guest slots found.
-                </p>
-              )}
-            </div>
-          </div>
+            <GuestsTab
+              rsvps={filteredRsvps}
+              totalSeats={totalSeats}
+              arrivedSeats={checkedInCount}
+              search={guestSearch}
+              setSearch={setGuestSearch}
+              onArrive={handleToggleCheckIn}
+              onExport={tierEntitlements.canExportRsvpCsv ? handleExportCsv : undefined}
+            />
           </div>
         )}
 
@@ -3002,9 +2342,6 @@ export function EventDashboardClient({
                     "Gift Wishlist section"
                   )
                 }
-                borderColor={palette.border}
-                accentColor={palette.accent}
-                accentOnText={palette.accentOnText}
               />
               <SectionToggleBanner
                 title="Guest Off-List Custom Gift Uploads"
@@ -3018,63 +2355,21 @@ export function EventDashboardClient({
                     "Off-List Custom Gifts"
                   )
                 }
-                borderColor={palette.border}
-                accentColor={palette.accent}
-                accentOnText={palette.accentOnText}
               />
             </div>
 
-            {/* One-click gift catalog with built-in pictures */}
-            <div
-              className="flex flex-wrap items-center justify-between gap-4 rounded-3xl border p-6"
-              style={{ borderColor: palette.border, backgroundColor: palette.accentSoft }}
-            >
-              <div className="max-w-xl">
-                <h2 className="font-display text-2xl font-semibold">Gift Catalog</h2>
-                <p className="mt-1 text-xs" style={{ color: palette.muted }}>
-                  Choose from ready-made gift ideas (kitchen, home, tech, viral party picks and more).
-                  Pictures and suggested prices are included, so you don&apos;t have to find images yourself.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setGiftCatalogOpen(true)}
-                className="inline-flex items-center gap-2 rounded-full px-5 py-2.5 text-sm font-bold shadow-sm transition hover:opacity-90"
-                style={{ backgroundColor: palette.accent, color: palette.accentOnText }}
-              >
-                <Gift className="h-4 w-4" />
-                Browse gift catalog
-              </button>
-            </div>
-
-            <GiftCatalogPicker
-              open={giftCatalogOpen}
-              onClose={() => setGiftCatalogOpen(false)}
-              eventSlug={bundle.event.slug}
-              eventType={bundle.event.eventType}
-              existingGifts={bundle.gifts}
-              accentColor={palette.accent}
-              accentOnText={palette.accentOnText}
-              borderColor={palette.border}
-              onAdded={async (count) => {
-                await refreshBundle();
-                showToast(
-                  count > 0
-                    ? `${count} gift${count === 1 ? "" : "s"} added to your wishlist.`
-                    : "Those gifts are already on your wishlist."
-                );
-              }}
-            />
-
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <h2 className="font-display text-3xl">{`Your list, ${wishlistGifts.length} ${wishlistGifts.length === 1 ? "gift" : "gifts"}`}</h2>
+              <div className="flex flex-wrap gap-2">
+                <AddSheet label="Add your own" title="Add a gift">
+                  {(close) => (
             <form
-              onSubmit={handleAddGift}
-              className="rounded-3xl border bg-white p-6"
-              style={{ borderColor: palette.border }}
+              onSubmit={async (e) => {
+                await handleAddGift(e);
+                close();
+              }}
             >
-              <h2 className="font-display text-2xl font-semibold">
-                Add Your Own Item
-              </h2>
-              <div className="mt-4 grid gap-4 sm:grid-cols-3">
+              <div className="grid gap-4 sm:grid-cols-3">
                 <input
                   required
                   value={giftTitle}
@@ -3121,7 +2416,7 @@ export function EventDashboardClient({
                     style={{ borderColor: palette.border }}
                   />
                   <label
-                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl px-4 py-2.5 text-xs font-bold"
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl px-4 py-2.5 text-[13px] font-bold"
                     style={{
                       backgroundColor: palette.accentSoft,
                       color: palette.accent,
@@ -3140,73 +2435,43 @@ export function EventDashboardClient({
                     />
                   </label>
                 </div>
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="rounded-full px-5 py-2.5 text-xs font-bold"
-                  style={{
-                    backgroundColor: palette.accent,
-                    color: palette.accentOnText,
-                  }}
-                >
-                  Add Item
-                </button>
+                <ProgressButton type="submit" busy={saving} className="dk-btn">
+                  Add to my list
+                </ProgressButton>
               </div>
             </form>
-
-            <div
-              className="rounded-3xl border bg-white p-6"
-              style={{ borderColor: palette.border }}
-            >
-              <h3 className="font-display text-xl font-semibold">
-                Wishlist ({wishlistGifts.length})
-              </h3>
-              <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {wishlistGifts.map((g) => (
-                  <div
-                    key={g.id}
-                    className="overflow-hidden rounded-2xl border"
-                    style={{
-                      backgroundColor: palette.bg,
-                      borderColor: palette.border,
-                    }}
-                  >
-                    <img
-                      src={g.imageUrl}
-                      alt={g.title}
-                      className="h-40 w-full object-cover"
-                    />
-                    <div className="p-4">
-                      <div className="flex items-start justify-between gap-2">
-                        <div>
-                          <p className="font-bold">{g.title}</p>
-                          <p
-                            className="text-xs font-semibold"
-                            style={{ color: palette.accent }}
-                          >
-                            {formatNgn(g.estimatedPriceNgn)}
-                          </p>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteGift(g.id)}
-                          className="rounded-lg p-1.5 text-red-600 hover:bg-red-50"
-                          aria-label="Delete gift"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
-                      </div>
-                      <p className="mt-2 text-xs" style={{ color: palette.muted }}>
-                        Pledged: {g.quantityPledged} / {g.quantityNeeded}
-                      </p>
-                    </div>
-                  </div>
-                ))}
+                  )}
+                </AddSheet>
+                <button type="button" onClick={() => setGiftCatalogOpen(true)} className="dk-btn dk-btn-quiet mk-press">
+                  <Gift className="h-4 w-4" />
+                  Browse the catalog
+                </button>
               </div>
             </div>
 
+            <GiftShelf gifts={wishlistGifts} template={design.template} onRemove={handleDeleteGift} />
+
+            <GiftCatalogPicker
+              open={giftCatalogOpen}
+              onClose={() => setGiftCatalogOpen(false)}
+              eventSlug={bundle.event.slug}
+              eventType={bundle.event.eventType}
+              existingGifts={bundle.gifts}
+              accentColor={palette.accent}
+              accentOnText={palette.accentOnText}
+              borderColor={palette.border}
+              onAdded={async (count) => {
+                await refreshBundle();
+                showToast(
+                  count > 0
+                    ? `${count} gift${count === 1 ? "" : "s"} added to your wishlist.`
+                    : "Those gifts are already on your wishlist."
+                );
+              }}
+            />
+
             <div
-              className="rounded-3xl border bg-white p-6"
+              className="dk-card p-6"
               style={{ borderColor: palette.border }}
             >
               <h3 className="font-display text-xl font-semibold">
@@ -3223,17 +2488,13 @@ export function EventDashboardClient({
                     }}
                   >
                     {p.customItemImageUrl && (
-                      <img
-                        src={p.customItemImageUrl}
-                        alt={p.giftTitle}
-                        className="h-20 w-20 shrink-0 rounded-xl object-cover"
-                      />
+                      <SkeletonImage src={p.customItemImageUrl} alt={p.giftTitle} className="h-20 w-20 shrink-0 rounded-xl overflow-hidden" />
                     )}
-                    <div className="min-w-0 flex-1 text-xs">
+                    <div className="min-w-0 flex-1 text-[13px]">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="text-sm font-bold">{p.giftTitle}</span>
                         <span
-                          className="rounded-full px-2 py-0.5 text-[10px] font-bold uppercase"
+                          className="rounded-full px-2 py-0.5 text-xs font-bold uppercase"
                           style={{
                             backgroundColor: palette.accentSoft,
                             color: palette.accent,
@@ -3242,7 +2503,7 @@ export function EventDashboardClient({
                           {p.pledgeType.replace("_", " ")}
                         </span>
                         {p.paymentStatus === "paid" && (
-                          <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
+                          <span className="rounded-full bg-emerald-400/15 px-2 py-0.5 text-xs font-bold text-emerald-200">
                             Paid
                           </span>
                         )}
@@ -3281,40 +2542,37 @@ export function EventDashboardClient({
         {tab === "cash" && (
           <div className="space-y-6">
             <SectionToggleBanner
-              title="Cash Gifts & Online Checkout Section"
-              description="Show or hide the cash gift & pledge panel on your public event website."
+              title="Gift contributions"
+              description="Let guests contribute towards a gift on your site."
               enabled={enableCashGifts}
               busy={togglingSection === "enableCashGifts"}
               onToggle={() =>
                 handleQuickToggleSection(
                   "enableCashGifts",
                   !enableCashGifts,
-                  "Cash Gifts section"
+                  "Gift contributions"
                 )
               }
-              borderColor={palette.border}
-              accentColor={palette.accent}
-              accentOnText={palette.accentOnText}
             />
 
             <div className="grid gap-4 sm:grid-cols-2">
-              <div className="rounded-3xl border border-emerald-200 bg-emerald-50/75 p-6">
-                <p className="text-xs font-bold uppercase tracking-wider text-emerald-800">
-                  Received Online (Auto-Settled)
+              <div className="rounded-3xl border border-emerald-300/40 bg-emerald-400/15 p-6">
+                <p className="text-[13px] font-bold text-emerald-200">
+                  Paid through Paystack
                 </p>
-                <p className="mt-2 font-display text-3xl font-bold text-emerald-900">
+                <p className="mt-2 font-display text-3xl font-bold text-emerald-200">
                   {formatNgn(paidCash)}
                 </p>
               </div>
               <div
-                className="rounded-3xl border bg-white p-6"
+                className="dk-card p-6"
                 style={{ borderColor: palette.border }}
               >
                 <p
-                  className="text-xs font-bold uppercase tracking-wider"
+                  className="text-[13px] font-bold"
                   style={{ color: palette.muted }}
                 >
-                  Pledged for Later
+                  Promised for later
                 </p>
                 <p className="mt-2 font-display text-3xl font-bold">
                   {formatNgn(pledgedCash)}
@@ -3323,10 +2581,10 @@ export function EventDashboardClient({
             </div>
 
             <div
-              className="rounded-3xl border bg-white p-6"
+              className="dk-card p-6"
               style={{ borderColor: palette.border }}
             >
-              <h2 className="font-display text-2xl font-semibold">Cash Gift Log</h2>
+              <h2 className="font-display text-2xl font-semibold">Contributions</h2>
               <div className="mt-4 space-y-3">
                 {bundle.cashGifts.map((c) => (
                   <div
@@ -3341,17 +2599,17 @@ export function EventDashboardClient({
                       <p className="font-bold">
                         {c.guestName}{" "}
                         {c.isAnonymous && (
-                          <span className="text-xs font-normal" style={{ color: palette.muted }}>
+                          <span className="text-[13px] font-normal" style={{ color: palette.muted }}>
                             (Anonymous publicly)
                           </span>
                         )}
                       </p>
-                      <p className="text-xs" style={{ color: palette.muted }}>
+                      <p className="text-[13px]" style={{ color: palette.muted }}>
                         {c.guestPhone} · {c.guestEmail}
                         {c.promisedDate ? ` · Planned: ${c.promisedDate}` : ""}
                       </p>
                       {c.message && (
-                        <p className="mt-1 text-xs italic" style={{ color: palette.muted }}>
+                        <p className="mt-1 text-[13px] italic" style={{ color: palette.muted }}>
                           &ldquo;{c.message}&rdquo;
                         </p>
                       )}
@@ -3364,10 +2622,10 @@ export function EventDashboardClient({
                         {formatNgn(c.amountNgn)}
                       </p>
                       <span
-                        className={`inline-block rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase ${
+                        className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-bold uppercase ${
                           c.paymentStatus === "paid"
-                            ? "bg-emerald-100 text-emerald-800"
-                            : "bg-amber-100 text-amber-800"
+                            ? "bg-emerald-400/15 text-emerald-200"
+                            : "bg-amber-400/15 text-amber-200"
                         }`}
                       >
                         {c.paymentStatus}
@@ -3386,7 +2644,7 @@ export function EventDashboardClient({
             {!tierEntitlements.canUseAsoEbi ? (
               <TierLockCard
                 title="Matching Outfits is a Grand plan feature"
-                description="Upgrade to Grand to sell matching outfit packages, track sizes & quantities, and collect instant payments directly into your bank account."
+                description="Upgrade to Grand to sell matching outfit packages, track sizes & quantities, and keep every order in one list."
                 requiredTier="royal"
                 upgradeDifferenceNgn={upgradeDiffToPopular}
                 onUpgradeClick={(t) => openUpgradeModal(t)}
@@ -3405,20 +2663,19 @@ export function EventDashboardClient({
                   "Matching Outfits section"
                 )
               }
-              borderColor={palette.border}
-              accentColor={palette.accent}
-              accentOnText={palette.accentOnText}
             />
 
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <h2 className="font-display text-3xl">Matching outfits</h2>
+              <AddSheet label="Add an outfit" title="Add an outfit">
+                {(close) => (
             <form
-              onSubmit={handleAddOutfit}
-              className="rounded-3xl border bg-white p-6"
-              style={{ borderColor: palette.border }}
+              onSubmit={async (e) => {
+                await handleAddOutfit(e);
+                close();
+              }}
             >
-              <h2 className="font-display text-2xl font-semibold">
-                Add Outfit Package
-              </h2>
-              <div className="mt-4 grid gap-4 sm:grid-cols-3">
+              <div className="grid gap-4 sm:grid-cols-3">
                 <input
                   required
                   value={outfitName}
@@ -3473,7 +2730,7 @@ export function EventDashboardClient({
                     style={{ borderColor: palette.border }}
                   />
                   <label
-                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl px-4 py-2.5 text-xs font-bold"
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl px-4 py-2.5 text-[13px] font-bold"
                     style={{
                       backgroundColor: palette.accentSoft,
                       color: palette.accent,
@@ -3492,65 +2749,19 @@ export function EventDashboardClient({
                     />
                   </label>
                 </div>
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="rounded-full px-5 py-2.5 text-xs font-bold"
-                  style={{
-                    backgroundColor: palette.accent,
-                    color: palette.accentOnText,
-                  }}
-                >
-                  Add Outfit
-                </button>
+                <ProgressButton type="submit" busy={saving} className="dk-btn">
+                  Add this outfit
+                </ProgressButton>
               </div>
             </form>
-
-            <div className="grid gap-4 md:grid-cols-3">
-              {bundle.outfits.map((o) => (
-                <div
-                  key={o.id}
-                  className="overflow-hidden rounded-3xl border bg-white"
-                  style={{ borderColor: palette.border }}
-                >
-                  <img
-                    src={o.imageUrl}
-                    alt={o.name}
-                    className="h-44 w-full object-cover"
-                  />
-                  <div className="p-5">
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <span
-                          className="text-[10px] font-bold uppercase tracking-wider"
-                          style={{ color: palette.accent }}
-                        >
-                          {o.audienceTag}
-                        </span>
-                        <h3 className="font-display text-lg font-semibold">{o.name}</h3>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteOutfit(o.id)}
-                        className="rounded-lg p-1.5 text-red-600 hover:bg-red-50"
-                        aria-label="Delete outfit"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
-                    </div>
-                    <p className="mt-2 font-display text-xl font-bold">
-                      {formatNgn(o.priceNgn)}
-                    </p>
-                    <p className="mt-1 text-xs" style={{ color: palette.muted }}>
-                      Sold: {o.soldQuantity} / {o.stockQuantity}
-                    </p>
-                  </div>
-                </div>
-              ))}
+                )}
+              </AddSheet>
             </div>
 
+            <OutfitRack outfits={bundle.outfits} onRemove={handleDeleteOutfit} />
+
             <div
-              className="rounded-3xl border bg-white p-6"
+              className="dk-card p-6"
               style={{ borderColor: palette.border }}
             >
               <h3 className="font-display text-xl font-semibold">
@@ -3567,7 +2778,7 @@ export function EventDashboardClient({
                       <p className="font-bold">
                         {ord.guestName} · {ord.quantity}× {ord.outfitName}
                       </p>
-                      <p className="text-xs" style={{ color: palette.muted }}>
+                      <p className="text-[13px]" style={{ color: palette.muted }}>
                         {ord.sizeOrOption} · {ord.guestPhone}
                         {ord.deliveryNote ? ` · ${ord.deliveryNote}` : ""}
                       </p>
@@ -3576,7 +2787,7 @@ export function EventDashboardClient({
                       <p className="font-bold" style={{ color: palette.accent }}>
                         {formatNgn(ord.totalAmountNgn)}
                       </p>
-                      <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[10px] font-bold uppercase text-emerald-800">
+                      <span className="rounded-full bg-emerald-400/15 px-2.5 py-0.5 text-xs font-bold uppercase text-emerald-200">
                         {ord.paymentStatus}
                       </span>
                     </div>
@@ -3593,6 +2804,7 @@ export function EventDashboardClient({
             )}
           </div>
         )}
+        </div>
       </main>
 
       <PlanUpgradeModal

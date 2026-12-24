@@ -37,10 +37,6 @@ export function createSeedDatabase(): SeedDatabaseShape {
       subtitle: "Traditional Engagement & Wedding Reception",
       celebrantNames: "Amara & Tunde",
       tagline: "Okafor & Adeyemi",
-      heroImageUrl:
-        "https://images.unsplash.com/photo-1519741497674-611481863552?auto=format&fit=crop&w=1600&q=80",
-      venueImageUrl:
-        "https://images.unsplash.com/photo-1519167758481-83f550bb49b3?auto=format&fit=crop&w=1600&q=80",
       eventDate: "2027-02-20T11:00:00+01:00",
       eventEndTime: "7:00 PM",
       city: "Lagos",
@@ -109,6 +105,12 @@ export function createSeedDatabase(): SeedDatabaseShape {
       isDemo: true,
       createdAt: "2026-12-01T10:00:00.000Z",
     },
+    duas: [
+      { id: "dua-1", eventId: weddingEventId, guestName: "Alhaja Risikat Adeyemi", message: "May Allah put barakah in your home, give you patience with each other, and bless you with children who bring you joy.", isAnonymous: false, isHidden: false, ameenCount: 34, createdAt: "2026-12-10T09:00:00.000Z" },
+      { id: "dua-2", eventId: weddingEventId, guestName: "Pastor Ike Okafor", message: "May your table never be empty and your door always be open. The Lord keep you both.", isAnonymous: false, isHidden: false, ameenCount: 27, createdAt: "2026-12-09T09:00:00.000Z" },
+      { id: "dua-3", eventId: weddingEventId, guestName: "Kemi Balogun", message: "May you still be laughing at the same jokes at eighty.", isAnonymous: false, isHidden: false, ameenCount: 19, createdAt: "2026-12-08T09:00:00.000Z" },
+      { id: "dua-4", eventId: weddingEventId, guestName: "Uncle Segun", message: "May what brought you together be what keeps you together.", isAnonymous: false, isHidden: false, ameenCount: 12, createdAt: "2026-12-07T09:00:00.000Z" },
+    ],
     schedule: [
       {
         id: "sch-1",
@@ -355,8 +357,7 @@ export function createSeedDatabase(): SeedDatabaseShape {
           "5 yards embroidered Swiss voile lace paired with hand-woven terracotta Aso Oke gele.",
         audienceTag: "Bride's Side (Women)",
         priceNgn: 65000,
-        imageUrl:
-          "https://images.unsplash.com/photo-1558769132-cb1aea458c5e?auto=format&fit=crop&w=900&q=80",
+        imageUrl: "",
         availableSizes: ["5 Yards + Gele", "5 Yards Only", "Gele Only"],
         stockQuantity: 80,
         soldQuantity: 24,
@@ -370,8 +371,7 @@ export function createSeedDatabase(): SeedDatabaseShape {
           "4 yards cashmere Senator/Agbada fabric with fitted champagne gold Aso Oke cap.",
         audienceTag: "Groom's Side (Men)",
         priceNgn: 48000,
-        imageUrl:
-          "https://images.unsplash.com/photo-1507679799987-c73779587ccf?auto=format&fit=crop&w=900&q=80",
+        imageUrl: "",
         availableSizes: [
           "Cap 21.5 + 4 Yards",
           "Cap 22.5 + 4 Yards",
@@ -389,8 +389,7 @@ export function createSeedDatabase(): SeedDatabaseShape {
         description: "6 yards wax print with optional pre-tied champagne auto-gele.",
         audienceTag: "Friends",
         priceNgn: 32000,
-        imageUrl:
-          "https://images.unsplash.com/photo-1595777457583-95e059d581b8?auto=format&fit=crop&w=900&q=80",
+        imageUrl: "",
         availableSizes: ["6 Yards + Auto-Gele", "6 Yards Fabric Only"],
         stockQuantity: 120,
         soldQuantity: 41,
@@ -483,10 +482,6 @@ export function createSeedDatabase(): SeedDatabaseShape {
       subtitle: "Dinner & Rooftop Party",
       celebrantNames: "Zainab Musa",
       tagline: "Thirty in Abuja",
-      heroImageUrl:
-        "https://images.unsplash.com/photo-1530103862676-de8c9debad1d?auto=format&fit=crop&w=1600&q=80",
-      venueImageUrl:
-        "https://images.unsplash.com/photo-1514933651103-005eec06c04b?auto=format&fit=crop&w=1600&q=80",
       eventDate: "2027-01-16T18:00:00+01:00",
       eventEndTime: "11:30 PM",
       city: "Abuja",
@@ -526,7 +521,7 @@ export function createSeedDatabase(): SeedDatabaseShape {
       ],
       rsvpDeadline: "2027-01-08",
       guestCapacity: 120,
-      enableWelcomeCurtain: false,
+      enableWelcomeCurtain: true,
       enableCustomGifts: true,
       enableCashGifts: true,
       enableOutfitBooking: true,
@@ -536,6 +531,11 @@ export function createSeedDatabase(): SeedDatabaseShape {
       isDemo: true,
       createdAt: "2026-12-02T09:00:00.000Z",
     },
+    duas: [
+      { id: "z-dua-1", eventId: birthdayEventId, guestName: "Aisha Musa", message: "May Allah make your thirties your softest, richest years. Ameen, my sister.", isAnonymous: false, isHidden: false, ameenCount: 22, createdAt: "2026-12-10T09:00:00.000Z" },
+      { id: "z-dua-2", eventId: birthdayEventId, guestName: "Hauwa Bello", message: "May every door you knock on this year open before the second knock.", isAnonymous: false, isHidden: false, ameenCount: 15, createdAt: "2026-12-09T09:00:00.000Z" },
+      { id: "z-dua-3", eventId: birthdayEventId, guestName: "Femi Ade", message: "Long life, good knees and better playlists.", isAnonymous: false, isHidden: false, ameenCount: 9, createdAt: "2026-12-08T09:00:00.000Z" },
+    ],
     schedule: [
       {
         id: "z-sch-1",

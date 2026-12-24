@@ -22,7 +22,7 @@ export async function POST(
     if (!bundle) {
       return NextResponse.json({ error: "Event not found." }, { status: 404 });
     }
-    if (!bundle.event.enableRsvp) {
+    if (bundle.event.enableRsvp === false) {
       return NextResponse.json(
         { error: "RSVP reservations are currently paused for this event." },
         { status: 403 }

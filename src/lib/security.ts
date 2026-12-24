@@ -90,6 +90,9 @@ export function toPublicEventBundle(bundle: FullEventBundle): FullEventBundle {
         paymentStatus: c.paymentStatus,
         createdAt: c.createdAt,
       })),
+    duas: (bundle.duas ?? [])
+      .filter((d) => !d.isHidden)
+      .map((d) => ({ ...d, guestName: d.isAnonymous ? "" : d.guestName })),
     pledges: [],
     outfitOrders: [],
     coordinators: undefined,

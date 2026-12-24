@@ -1,0 +1,124 @@
+/* ---- Phone booking bar ---- */
+.ev-phonebar { position: fixed; inset: auto 0 0; z-index: 44; display: none; gap: 0.6rem; padding: 0.7rem 0.8rem calc(0.7rem + env(safe-area-inset-bottom)); background: linear-gradient(to top, var(--ui-deep) 62%, transparent); transform: translateY(110%); transition: transform 280ms var(--ease-out); }
+.ev-phonebar[data-show="true"] { transform: none; }
+.ev-phonebar .ev-btn:first-child { flex: 1; }
+.ev-phonebar .ev-btn { padding-inline: 1.1rem; }
+.ev-phonebar .ev-btn-ghost { background: var(--ui-panel); }
+@media (max-width: 639px) {
+  .ev-phonebar { display: flex; }
+  .ev-music { transition: transform 280ms var(--ease-out); }
+  .ev:has(.ev-phonebar[data-show="true"]) .ev-music { transform: translateY(-4.8rem) scale(0.82); transform-origin: 100% 100%; }
+  .ev-foot { padding-bottom: 9rem; }
+}
+
+/* ---- Type floor and words that never break ---- */
+.ev .text-xs { font-size: 0.875rem; line-height: 1.45; }
+.ev [data-headline] > * { white-space: nowrap; }
+.ev-book input, .ev-book select { min-height: 48px; font-size: 16px; }
+
+/* ==== Booking: one scene per template ==== */
+.ev-book { display: grid; }
+.ev-book-intro .ev-h2 { font-size: clamp(2.2rem, 4.6vw, 3.8rem); }
+.ev-book-by { margin-top: 1.1rem; font-weight: 700; color: var(--book-hi, var(--ui-accent)); }
+
+/* Velvet: a theatre ticket with a tear-off stub */
+.ev-book-velvet { position: relative; background: var(--ui-deep); --notch: radial-gradient(circle 15px, #0000 96%, #000); filter: drop-shadow(0 30px 50px rgb(0 0 0 / 0.45)); }
+.ev-book-velvet .ev-book-intro { background: var(--ui-accent); color: var(--ui-on-accent); --book-hi: currentColor; padding: clamp(1.8rem, 4vw, 3rem); }
+.ev-book-velvet .ev-book-form { padding: clamp(1.4rem, 3.4vw, 2.8rem); border-top: 3px dotted var(--ui-accent); }
+@media (min-width: 860px) {
+  .ev-book-velvet { grid-template-columns: minmax(300px, 0.72fr) 1fr; -webkit-mask: radial-gradient(circle 17px at 41.9% 0, #0000 97%, #000) 0 0 / 100% 51% no-repeat, radial-gradient(circle 17px at 41.9% 100%, #0000 97%, #000) 0 100% / 100% 51% no-repeat; mask: radial-gradient(circle 17px at 41.9% 0, #0000 97%, #000) 0 0 / 100% 51% no-repeat, radial-gradient(circle 17px at 41.9% 100%, #0000 97%, #000) 0 100% / 100% 51% no-repeat; }
+  .ev-book-velvet .ev-book-form { border-top: 0; border-left: 3px dotted var(--ui-accent); }
+}
+
+/* Loom: a woven label stitched to the page */
+.ev-book-loom { background: var(--ui-deep); padding: 76px clamp(1.2rem, 4vw, 3rem) clamp(1.6rem, 4vw, 3rem); position: relative; outline: 2px dashed color-mix(in srgb, var(--ui-accent) 70%, transparent); outline-offset: -10px; gap: 1.8rem; }
+.ev-book-loom .ev-book-art { position: absolute; inset: 0 0 auto; height: 46px; }
+.ev-book-loom .ev-book-art .ev-weave { height: 100%; }
+.ev-book-loom .ev-h2 { font-size: clamp(1.7rem, 3.4vw, 2.9rem); text-transform: uppercase; }
+
+/* Mihrab: step through an arch */
+.ev-book-mihrab { justify-items: center; text-align: center; max-width: 760px; margin-inline: auto; padding: clamp(6.5rem, 17vw, 10rem) clamp(1.3rem, 7vw, 5rem) clamp(2rem, 5vw, 3.6rem); background: var(--ui-deep); border-radius: 50% 50% 0 0 / 34% 34% 0 0; box-shadow: 0 0 0 2px var(--ui-accent), 0 0 0 14px var(--ui-rich), 0 0 0 15.5px color-mix(in srgb, var(--ui-accent) 55%, transparent); gap: 2rem; }
+.ev-book-mihrab .ev-book-form { width: 100%; text-align: left; }
+.ev-book-mihrab .ev-book-intro p { margin-inline: auto; }
+@media (max-width: 639px) { .ev-book-mihrab { margin-inline: 14px; border-radius: 50% 50% 0 0 / 16% 16% 0 0; padding-top: 6rem; } }
+
+/* Garden: a reply letter coming out of its envelope */
+.ev-book-garden { position: relative; max-width: 860px; margin-inline: auto; padding: clamp(2rem, 6vw, 4rem) clamp(1.4rem, 7vw, 5rem) clamp(5rem, 13vw, 8rem); background: var(--ui-ink); color: var(--ui-deep); border-radius: 10px 10px 34px 34px; gap: 1.6rem; --book-hi: var(--ui-deep); }
+.ev-book-garden::after { content: ""; position: absolute; inset: auto -1.1rem -1.4rem; height: clamp(4.6rem, 12vw, 7.4rem); background: linear-gradient(to top right, var(--ui-deep) 49.7%, transparent 50%) 0 0 / 50.1% 100% no-repeat, linear-gradient(to top left, var(--ui-deep) 49.7%, transparent 50%) 100% 0 / 50.1% 100% no-repeat; border-radius: 0 0 26px 26px; pointer-events: none; }
+.ev-book-garden .ev-book-form :is(input, select) { background: transparent; color: var(--ui-deep); border: 0; border-bottom: 1.5px solid color-mix(in srgb, var(--ui-deep) 50%, transparent); border-radius: 0; padding-inline: 0.1rem; }
+.ev-book-garden select option { color: var(--ui-ink); background: var(--ui-deep); }
+.ev-book-garden ::placeholder { color: color-mix(in srgb, var(--ui-deep) 62%, transparent); }
+.ev-book-garden .ev-btn { background: var(--ui-deep); color: var(--ui-ink); }
+
+/* Carnival: a festival wristband, then the form as a sticker */
+.ev-book-carnival { gap: 1.6rem; }
+.ev-book-carnival .ev-book-intro { position: relative; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.6rem 2rem; padding: 1.4rem clamp(1.4rem, 5vw, 3.4rem); padding-left: clamp(4.6rem, 9vw, 7rem); border-radius: 99px; background: var(--ui-accent); color: var(--ui-on-accent); --book-hi: currentColor; rotate: -1.4deg; }
+.ev-book-carnival .ev-book-intro::before { content: ""; position: absolute; left: 1.5rem; top: 50%; width: 38px; height: 38px; translate: 0 -50%; border-radius: 50%; background: var(--ui-rich); box-shadow: inset 0 0 0 5px color-mix(in srgb, var(--ui-on-accent) 30%, transparent); }
+.ev-book-carnival .ev-h2 { font-size: clamp(1.8rem, 4vw, 3.2rem); }
+.ev-book-carnival .ev-book-intro p { margin: 0; max-width: 34ch; }
+.ev-book-carnival .ev-book-form { background: var(--ui-deep); border: 3px solid var(--ui-ink); border-radius: 34px; padding: clamp(1.3rem, 4vw, 2.6rem); }
+@media (max-width: 639px) { .ev-book-carnival .ev-book-intro { border-radius: 44px; padding-block: 1.8rem; } }
+
+/* ==== Gifts: one display per template ==== */
+.ev-gift { position: relative; min-width: 0; }
+.ev-gift h3 { font-family: var(--display); font-weight: var(--hw); font-size: 1.45rem; line-height: 1.12; text-wrap: balance; }
+.ev-gift-price { font-weight: 700; color: var(--ui-accent); white-space: nowrap; }
+.ev-gift-note { color: var(--ui-muted); font-size: 0.95em; line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.ev-gift-pic { overflow: hidden; }
+.ev-gift .ev-btn { min-height: 48px; padding: 0.6rem 1.3rem; }
+.ev-gift[data-taken="true"] .ev-gift-pic { opacity: 0.5; filter: grayscale(0.5); }
+
+/* Velvet: a bill of fare, one line each */
+.ev-gifts-velvet .ev-gift { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 0.4rem 1.2rem; align-items: center; padding: 1.3rem 0; border-top: 1px solid color-mix(in srgb, var(--ui-accent) 40%, transparent); }
+.ev-gifts-velvet .ev-gift-pic { width: 92px; height: 112px; grid-row: span 2; }
+.ev-gifts-velvet .ev-gift h3 { font-size: clamp(1.4rem, 2.6vw, 2.1rem); }
+.ev-gifts-velvet .ev-gift-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 0.7rem 1.4rem; }
+@media (min-width: 860px) {
+  .ev-gifts-velvet .ev-gift { grid-template-columns: 92px minmax(0, 1fr) auto; gap: 1.6rem 2rem; }
+  .ev-gifts-velvet .ev-gift-pic { grid-row: auto; }
+}
+
+/* Loom: a cloth of picture and plain squares, no gaps */
+.ev-gifts-loom { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); }
+.ev-gifts-loom .ev-gift { display: flex; flex-direction: column; background: var(--ui-deep); }
+.ev-gifts-loom .ev-gift:nth-child(even) { flex-direction: column-reverse; background: var(--ui-rich); }
+.ev-gifts-loom .ev-gift-pic { height: 210px; }
+.ev-gifts-loom .ev-gift-text { padding: 1.4rem 1.4rem 0; flex: 1; }
+.ev-gifts-loom .ev-gift-body { display: flex; flex-direction: column; flex: 1; min-height: 230px; }
+.ev-gifts-loom .ev-gift-foot { display: grid; gap: 0.8rem; padding: 1rem 1.4rem 1.4rem; }
+.ev-gifts-loom .ev-gift h3 { text-transform: uppercase; font-size: 1.25rem; }
+
+/* Mihrab: niches in a wall */
+.ev-gifts-mihrab { display: grid; gap: 3rem 1.6rem; grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr)); text-align: center; }
+.ev-gifts-mihrab .ev-gift-pic { width: min(230px, 80%); aspect-ratio: 2 / 2.5; margin: 0 auto 1.2rem; clip-path: url(#ev-arch); background: var(--ui-deep); }
+.ev-gifts-mihrab .ev-gift-foot { display: grid; justify-items: center; gap: 0.7rem; margin-top: 0.6rem; }
+
+/* Garden: tags hanging on strings of different lengths */
+.ev-gifts-garden { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 1.8rem; border-top: 2px solid var(--ui-accent); }
+.ev-gifts-garden .ev-gift { width: min(290px, 100%); margin-top: var(--drop, 46px); padding: 2.8rem 1.4rem 1.6rem; margin-bottom: 1.6rem; text-align: center; background: var(--ui-panel); clip-path: polygon(50% 0, 100% 62px, 100% 100%, 0 100%, 0 62px); }
+.ev-gifts-garden .ev-gift-hang { display: block; }
+.ev-gifts-garden .ev-gift-wrap { position: relative; }
+.ev-gifts-garden .ev-gift-pic { width: 150px; height: 150px; margin: 0.6rem auto 1.1rem; border-radius: 50%; box-shadow: 0 0 0 5px var(--ui-panel), 0 0 0 6.5px var(--ui-accent); }
+.ev-gifts-garden .ev-gift-foot { display: grid; justify-items: center; gap: 0.7rem; margin-top: 0.7rem; }
+.ev-gifts-garden > :nth-child(3n + 2) { --drop: 96px; }
+.ev-gifts-garden > :nth-child(3n) { --drop: 66px; }
+
+/* Carnival: loud cards in three colours */
+.ev-gifts-carnival { display: grid; gap: 1.6rem; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); }
+.ev-gifts-carnival .ev-gift { height: 100%; display: flex; flex-direction: column; padding: 1rem 1rem 1.3rem; border-radius: 34px; border: 3px solid var(--ui-ink); background: var(--ui-deep); }
+.ev-gifts-carnival .ev-gift-pic { height: 210px; border-radius: 22px; margin-bottom: 1.1rem; }
+.ev-gifts-carnival .ev-gift-body { flex: 1; display: flex; flex-direction: column; justify-content: space-between; gap: 1rem; padding-inline: 0.4rem; }
+.ev-gifts-carnival .ev-gift-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.7rem; }
+.ev-gifts-carnival > :nth-child(odd) .ev-gift { rotate: -1.2deg; }
+.ev-gifts-carnival > :nth-child(3n + 2) .ev-gift { background: var(--ui-accent); color: var(--ui-on-accent); }
+.ev-gifts-carnival > :nth-child(3n + 2) :is(.ev-gift-price, .ev-gift-note) { color: inherit; }
+.ev-gifts-carnival > :nth-child(3n + 2) .ev-btn { background: var(--ui-deep); color: var(--ui-ink); box-shadow: none; }
+
+/* Matching outfits without a photo: folded cloth in the event colours */
+.ev-drapecloth { position: relative; height: 100%; overflow: hidden; }
+.ev-drapecloth .ev-weave { position: absolute; inset: 0; }
+.ev-drapecloth::after { content: ""; position: absolute; inset: 0; background: repeating-linear-gradient(98deg, rgb(0 0 0 / 0.5) 0, transparent 9%, rgb(255 255 255 / 0.2) 14%, transparent 20%, rgb(0 0 0 / 0.42) 27%); }
+
+@media (prefers-reduced-motion: reduce) {
+  .ev-phonebar, .ev-music { transition: none; }
+}

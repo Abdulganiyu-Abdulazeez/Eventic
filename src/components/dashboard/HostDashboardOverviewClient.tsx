@@ -6,18 +6,17 @@ import { useRouter, useSearchParams } from "next/navigation";
 import {
   AlertTriangle,
   ArrowRight,
-  Calendar,
   Check,
   CheckCircle2,
+  ChevronDown,
   Copy,
+  Crown,
   ExternalLink,
-  Menu,
+  LogOut,
+  MoreHorizontal,
   Plus,
   RefreshCw,
-  Shirt,
   Tag,
-  Users,
-  Wallet,
   X,
 } from "lucide-react";
 import {
@@ -31,11 +30,15 @@ import {
   type PlatformSettings,
   type SessionUser,
 } from "@/lib/types";
-import { deriveEventPalette } from "@/lib/theme-engine";
+import { deriveEventPalette, paletteVars } from "@/lib/theme-engine";
+import { resolveDesign } from "@/lib/event-design";
+import { CountUp, Magnetic, OriginMenu, ProgressButton } from "@/components/motion/kit";
+import { MainPicture } from "@/components/event/Flyer";
+import "@/components/event/event-templates.css";
+import "./dashboard.css";
 import { buildAutoGoogleMapsDirectionsUrl } from "@/lib/maps";
 import { TIER_LABELS } from "@/lib/plan-tiers";
 import { startDirectCheckout } from "@/lib/checkout-client";
-import { LogoutButton } from "@/components/LogoutButton";
 import { TwoColorPicker } from "@/components/TwoColorPicker";
 
 interface HostDashboardOverviewClientProps {
@@ -82,7 +85,6 @@ export function HostDashboardOverviewClient({
     initialPendingTransactions
   );
   const [copiedSlug, setCopiedSlug] = useState<string | null>(null);
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   // Automatically open Primary Setup modal inside Host Dashboard when the host has 0 events (and no active payment verification)
   const [setupOpen, setSetupOpen] = useState<boolean>(
@@ -368,7 +370,7 @@ export function HostDashboardOverviewClient({
       } else {
         setVerifyBanner({
           tone: "info",
-          text: "Checked all pending references directly with the payment gateway. No newly settled payments yet.",
+          text: "Checked all pending references directly with the payment gateway. No new payments yet.",
         });
       }
     } catch {
@@ -475,7 +477,7 @@ export function HostDashboardOverviewClient({
     0
   );
   const totalCashNgn = bundles.reduce(
-    (sum, b) => sum + b.cashGifts.reduce((s, c) => s + c.amountNgn, 0),
+    (sum, b) => sum + b.cashGifts.reduce((s, c) => s + (c.paymentStatus === "paid" ? c.amountNgn : 0), 0),
     0
   );
   const totalOutfitNgn = bundles.reduce(
@@ -522,95 +524,59 @@ export function HostDashboardOverviewClient({
     ]
   );
 
+  // The shell wears the colours of the most recent event
+  const latest = bundles[0]?.event;
+  const shell = deriveEventPalette(latest?.primaryColor, latest?.secondaryColor);
+
   return (
-    <div className="min-h-screen bg-[#F6F1E7] text-[#22130C]">
-      <header className="sticky top-0 z-30 border-b border-black/10 bg-white/95 backdrop-blur-md">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3.5">
-          <div className="flex items-center gap-3">
-            <Link href="/" className="flex items-center gap-2.5">
-              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#22130C] font-display text-sm font-bold text-white">
-                E
-              </span>
-              <span className="font-display text-lg font-bold">
-                {settings.platformName || "Eventic"}
-              </span>
-            </Link>
-            <span className="hidden rounded-full bg-[#F6F1E7] px-3 py-1 text-xs font-semibold text-[#6B4A38] md:inline-block">
-              {session.fullName}
-            </span>
-          </div>
-
-          {/* Desktop actions */}
-          <div className="hidden items-center gap-2.5 md:flex">
-            <button
-              type="button"
-              onClick={() => setSetupOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-full bg-[#AF390A] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#7A2707]"
-            >
-              <Plus className="h-4 w-4" />
-              New Event
-            </button>
-            <LogoutButton />
-          </div>
-
-          {/* Mobile hamburger button */}
-          <button
-            type="button"
-            onClick={() => setMobileMenuOpen((v) => !v)}
-            aria-label={mobileMenuOpen ? "Close menu" : "Open menu"}
-            aria-expanded={mobileMenuOpen}
-            className="inline-flex items-center justify-center rounded-xl border border-black/15 bg-white p-2 text-[#22130C] transition hover:bg-black/5 md:hidden"
-          >
-            {mobileMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
-          </button>
-        </div>
-
-        {/* Mobile hamburger drawer */}
-        {mobileMenuOpen && (
-          <div className="border-t border-black/10 bg-white px-4 py-4 md:hidden">
-            <div className="mb-3 rounded-2xl bg-[#F6F1E7] px-3.5 py-2.5">
-              <p className="text-xs font-bold text-[#22130C]">{session.fullName}</p>
-              <p className="text-[11px] text-[#6B4A38]">{session.email}</p>
-            </div>
-            <div className="flex flex-col gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setMobileMenuOpen(false);
-                  setSetupOpen(true);
-                }}
-                className="inline-flex w-full items-center justify-center gap-1.5 rounded-full bg-[#AF390A] px-4 py-2.5 text-xs font-bold text-white transition hover:bg-[#7A2707]"
-              >
-                <Plus className="h-4 w-4" />
-                Create New Event
-              </button>
-              <div className="flex justify-center pt-1">
-                <LogoutButton />
-              </div>
-            </div>
-          </div>
-        )}
+    <div className="ui-deep min-h-dvh" style={paletteVars(shell) as React.CSSProperties}>
+      <header className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-5">
+        <Link href="/" className="font-display text-2xl font-bold">
+          {settings.platformName || "Eventic"}
+        </Link>
+        <OriginMenu
+          triggerLabel="Your account"
+          triggerClassName="dk-btn dk-btn-quiet"
+          trigger={
+            <>
+              <span className="max-w-[40vw] truncate">{session.fullName}</span>
+              <ChevronDown className="h-4 w-4" />
+            </>
+          }
+          items={[
+            { label: "Create an event", icon: <Plus className="h-4 w-4" />, onSelect: () => setSetupOpen(true) },
+            {
+              label: "Sign out",
+              icon: <LogOut className="h-4 w-4" />,
+              onSelect: async () => {
+                await fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
+                router.push("/");
+                router.refresh();
+              },
+            },
+          ]}
+        />
       </header>
 
-      <main className="mx-auto max-w-6xl px-4 py-10">
+      <main className="mx-auto max-w-7xl px-4 pb-20 pt-6">
         {/* Payment verification / recovery banner */}
         {verifyBanner && (
           <div
             className={`mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-5 py-4 text-sm ${
               verifyBanner.tone === "success"
-                ? "border-emerald-200 bg-emerald-50 text-emerald-900"
+                ? "border-emerald-300/40 bg-emerald-400/15 text-emerald-200"
                 : verifyBanner.tone === "warning"
-                ? "border-amber-300 bg-amber-50 text-amber-950"
-                : "border-black/10 bg-white text-[#22130C]"
+                ? "border-amber-300/40 bg-amber-400/15 text-amber-200"
+                : "border-[var(--ui-line)] bg-[var(--ui-panel)] text-[var(--ui-ink)]"
             }`}
           >
             <div className="flex items-center gap-2.5">
               {verifyBanner.tone === "success" ? (
-                <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600" />
+                <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-200" />
               ) : verifyBanner.tone === "warning" ? (
-                <AlertTriangle className="h-5 w-5 shrink-0 text-amber-600" />
+                <AlertTriangle className="h-5 w-5 shrink-0 text-amber-200" />
               ) : (
-                <RefreshCw className="h-5 w-5 shrink-0 animate-spin text-[#AF390A]" />
+                <RefreshCw className="h-5 w-5 shrink-0 animate-spin text-[var(--ui-accent)]" />
               )}
               <span>{verifyBanner.text}</span>
             </div>
@@ -619,7 +585,7 @@ export function HostDashboardOverviewClient({
                 type="button"
                 disabled={Boolean(verifyingRef)}
                 onClick={() => verifyPaymentReference(verifyBanner.retryRef!)}
-                className="inline-flex items-center gap-1.5 rounded-full bg-[#22130C] px-4 py-2 text-xs font-bold text-white hover:bg-[#AF390A] disabled:opacity-60"
+                className="inline-flex items-center gap-1.5 rounded-full bg-[var(--ui-ink)] px-4 py-2 text-[13px] font-bold text-[var(--ui-deep)] hover:opacity-90 disabled:opacity-60"
               >
                 <RefreshCw
                   className={`h-3.5 w-3.5 ${verifyingRef ? "animate-spin" : ""}`}
@@ -632,7 +598,7 @@ export function HostDashboardOverviewClient({
 
         {/* Pending/Unreconciled payment ledger safety banner */}
         {pendingTxs.length > 0 && !verifyingRef && (
-          <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50 px-5 py-4 text-xs text-amber-950">
+          <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300/40 bg-amber-400/15 px-5 py-4 text-[13px] text-amber-200">
             <div>
               <p className="font-bold">
                 Pending Payment Check ({pendingTxs.length})
@@ -650,7 +616,7 @@ export function HostDashboardOverviewClient({
               type="button"
               disabled={reconciling}
               onClick={handleReconcilePending}
-              className="inline-flex items-center gap-1.5 rounded-full bg-[#AF390A] px-4 py-2 text-xs font-bold text-white hover:bg-[#7A2707] disabled:opacity-60"
+              className="inline-flex items-center gap-1.5 rounded-full bg-[var(--ui-accent)] px-4 py-2 text-[13px] font-bold text-[var(--ui-on-accent)] hover:opacity-90 disabled:opacity-60"
             >
               <RefreshCw
                 className={`h-3.5 w-3.5 ${reconciling ? "animate-spin" : ""}`}
@@ -660,54 +626,32 @@ export function HostDashboardOverviewClient({
           </div>
         )}
 
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <p className="text-xs font-bold uppercase tracking-widest text-[#AF390A]">
-              Verified Host Account · {session.email}
-            </p>
-            <h1 className="mt-1 font-display text-3xl font-semibold sm:text-4xl">
-              Host Dashboard
-            </h1>
-          </div>
-          <button
-            type="button"
-            onClick={() => setSetupOpen(true)}
-            className="inline-flex items-center gap-2 rounded-full bg-[#22130C] px-5 py-2.5 text-xs font-bold text-white transition hover:bg-[#AF390A]"
-          >
-            <Plus className="h-4 w-4" />
-            Create New Event
-          </button>
+        <div className="flex flex-wrap items-end justify-between gap-5">
+          <h1 className="font-display text-5xl leading-none sm:text-7xl">Your events</h1>
+          <Magnetic>
+            <button type="button" onClick={() => setSetupOpen(true)} className="dk-btn mk-press !min-h-[52px] !px-6">
+              <span className="mag-label">
+                <Plus className="h-4 w-4" />
+                Create an event
+              </span>
+            </button>
+          </Magnetic>
         </div>
 
-        <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {[
-            { label: "Events", value: String(bundles.length), icon: Calendar },
-            { label: "Seats Booked", value: String(totalSeats), icon: Users },
-            { label: "Cash Gifts", value: formatNgn(totalCashNgn), icon: Wallet },
-            { label: "Outfit Orders", value: formatNgn(totalOutfitNgn), icon: Shirt },
-          ].map((stat) => {
-            const Icon = stat.icon;
-            return (
-              <div
-                key={stat.label}
-                className="rounded-3xl border border-black/10 bg-white p-5"
-              >
-                <div className="flex items-center justify-between text-[#6B4A38]">
-                  <span className="text-xs font-semibold">{stat.label}</span>
-                  <Icon className="h-4 w-4 text-[#AF390A]" />
-                </div>
-                <p className="mt-3 font-display text-2xl font-bold">{stat.value}</p>
-              </div>
-            );
-          })}
-        </div>
+        {bundles.length > 0 && (
+          <p className="mt-5 text-lg text-[var(--ui-muted)]">
+            <b className="text-[var(--ui-ink)]"><CountUp value={totalSeats} /></b> seats booked,{" "}
+            <b className="text-[var(--ui-ink)]"><CountUp value={totalCashNgn} format={formatNgn} /></b> in gift contributions,{" "}
+            <b className="text-[var(--ui-ink)]"><CountUp value={totalOutfitNgn} format={formatNgn} /></b> in outfits.
+          </p>
+        )}
 
         {bundles.length === 0 ? (
-          <div className="mt-10 rounded-[2rem] border border-black/10 bg-white p-10 text-center">
+          <div className="mt-10 rounded-[2rem] border border-[var(--ui-line)] bg-[var(--ui-panel)] p-10 text-center">
             <h2 className="font-display text-2xl font-semibold">
               Complete your primary event setup
             </h2>
-            <p className="mx-auto mt-2 max-w-md text-sm text-[#6B4A38]">
+            <p className="mx-auto mt-2 max-w-md text-sm text-[var(--ui-muted)]">
               Fill in your event details, pick your hashtag and two event colours, complete
               one-time payment, and immediately unlock your full dashboard plus your{" "}
               <strong>/event-hashtag</strong> guest link.
@@ -715,172 +659,69 @@ export function HostDashboardOverviewClient({
             <button
               type="button"
               onClick={() => setSetupOpen(true)}
-              className="mt-6 inline-flex items-center gap-2 rounded-full bg-[#AF390A] px-6 py-3.5 text-sm font-bold text-white hover:bg-[#7A2707]"
+              className="mt-6 inline-flex items-center gap-2 rounded-full bg-[var(--ui-accent)] px-6 py-3.5 text-sm font-bold text-[var(--ui-on-accent)] hover:opacity-90"
             >
               Set Up Your First Event
               <ArrowRight className="h-4 w-4" />
             </button>
           </div>
         ) : (
-          <div className="mt-10 grid gap-6 md:grid-cols-2">
-            {bundles.map((bundle) => {
-              const p = deriveEventPalette(
-                bundle.event.primaryColor,
-                bundle.event.secondaryColor
-              );
-              const seats = bundle.rsvps.reduce((s, r) => s + r.guestsCount, 0);
-              const cash = bundle.cashGifts.reduce((s, c) => s + c.amountNgn, 0);
-              const outfitsSold = bundle.outfitOrders.reduce(
-                (s, o) => s + o.quantity,
-                0
-              );
-              const customGifts = bundle.gifts.filter((g) => g.isCustomGuestGift).length;
-
+          <div className="mt-9 grid gap-5 lg:grid-cols-2">
+            {bundles.map((bundle, i) => {
+              const { event } = bundle;
+              const p = deriveEventPalette(event.primaryColor, event.secondaryColor);
+              const seats = bundle.rsvps.reduce((sum, r) => sum + r.guestsCount, 0);
+              const cash = bundle.cashGifts.reduce((sum, c) => sum + (c.paymentStatus === "paid" ? c.amountNgn : 0), 0);
               return (
-                <div
-                  key={bundle.event.id}
-                  className="flex flex-col justify-between overflow-hidden rounded-[2rem] border bg-white shadow-xs"
-                  style={{ borderColor: p.border }}
+                <article
+                  key={event.id}
+                  className={`dk-stage ${bundles.length % 2 && i === 0 ? "lg:col-span-2" : ""}`}
+                  style={paletteVars(p) as React.CSSProperties}
                 >
-                  <div
-                    className="h-1.5 w-full"
-                    style={{
-                      background: `linear-gradient(90deg, ${p.accent}, ${p.secondary})`,
-                    }}
-                  />
-                  <div className="p-6">
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <span
-                          className="rounded-full px-3 py-1 text-[11px] font-bold uppercase tracking-wider"
-                          style={{
-                            backgroundColor: p.accentSoft,
-                            color: p.accent,
-                          }}
-                        >
-                          {bundle.event.eventType}
-                        </span>
-                        <span className="rounded-full border border-stone-200 bg-stone-50 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-stone-700">
-                          {TIER_LABELS[bundle.event.planTier]}
-                        </span>
-                        {bundle.event.hostId !== session.userId && (
-                          <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-indigo-700">
-                            Co-Host
-                          </span>
-                        )}
-                        <span className="flex -space-x-1">
-                          <span
-                            className="h-4 w-4 rounded-full border border-white"
-                            style={{ backgroundColor: bundle.event.primaryColor }}
-                          />
-                          <span
-                            className="h-4 w-4 rounded-full border border-white"
-                            style={{ backgroundColor: bundle.event.secondaryColor }}
-                          />
-                        </span>
-                      </div>
-                      <span
-                        className={`rounded-full px-3 py-1 text-[11px] font-bold ${
-                          bundle.event.isPublished
-                            ? "bg-emerald-100 text-emerald-800"
-                            : "bg-amber-100 text-amber-800"
-                        }`}
-                      >
-                        {bundle.event.isPublished ? "Live" : "Draft"}
-                      </span>
-                    </div>
-
-                    <h2 className="mt-4 font-display text-2xl font-semibold">
-                      {bundle.event.title}
-                    </h2>
-                    <p className="mt-1 text-sm" style={{ color: p.muted }}>
-                      {bundle.event.venueName} · {bundle.event.city}
-                    </p>
-
-                    <div className="mt-2 flex items-center gap-2">
-                      <span
-                        className="rounded-full bg-[#F6F1E7] px-3 py-1 font-mono text-xs font-semibold"
-                        style={{ color: p.accent }}
-                      >
-                        /{bundle.event.slug}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => copyGuestLink(bundle.event.slug)}
-                        className="inline-flex items-center gap-1 text-xs font-semibold text-[#6B4A38] hover:text-[#22130C]"
-                      >
-                        {copiedSlug === bundle.event.slug ? (
-                          <>
-                            <Check className="h-3.5 w-3.5 text-emerald-600" />
-                            Copied
-                          </>
-                        ) : (
-                          <>
-                            <Copy className="h-3.5 w-3.5" />
-                            Copy Guest Link
-                          </>
-                        )}
-                      </button>
-                    </div>
-
-                    <div
-                      className="mt-5 grid grid-cols-2 gap-3 rounded-2xl p-4 text-xs sm:grid-cols-4"
-                      style={{ backgroundColor: p.bg }}
-                    >
-                      <div>
-                        <p className="font-bold">{seats}</p>
-                        <p style={{ color: p.muted }}>Seats</p>
-                      </div>
-                      <div>
-                        <p className="font-bold">
-                          {bundle.pledges.length}
-                          {customGifts > 0 ? ` (+${customGifts})` : ""}
-                        </p>
-                        <p style={{ color: p.muted }}>Pledges</p>
-                      </div>
-                      <div>
-                        <p className="font-bold" style={{ color: p.accent }}>
-                          {formatNgn(cash)}
-                        </p>
-                        <p style={{ color: p.muted }}>Cash</p>
-                      </div>
-                      <div>
-                        <p className="font-bold">{outfitsSold}</p>
-                        <p style={{ color: p.muted }}>Outfits</p>
-                      </div>
-                    </div>
-
-                    <div className="mt-6 flex flex-wrap gap-3">
-                      <Link
-                        href={`/dashboard/${bundle.event.slug}`}
-                        className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-full px-4 py-2.5 text-xs font-bold transition hover:opacity-90"
-                        style={{
-                          backgroundColor: p.accent,
-                          color: p.accentOnText,
-                        }}
-                      >
-                        Manage Event
-                        <ArrowRight className="h-3.5 w-3.5" />
-                      </Link>
-                      <Link
-                        href={`/${bundle.event.slug}`}
-                        className="inline-flex items-center justify-center gap-1.5 rounded-full border px-4 py-2.5 text-xs font-bold transition hover:bg-black/5"
-                        style={{ borderColor: p.border }}
-                      >
-                        Guest Site
-                        <ExternalLink className="h-3.5 w-3.5" />
-                      </Link>
-                      {bundle.event.planTier !== "grand" && (
-                        <Link
-                          href={`/dashboard/${bundle.event.slug}?openUpgrade=1`}
-                          className="inline-flex items-center justify-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs font-bold text-amber-950 transition hover:bg-amber-100"
-                        >
-                          Upgrade
-                        </Link>
-                      )}
-                    </div>
+                  <MainPicture bare event={event} template={resolveDesign(event).template} shape="full" uid={`ev-${event.id}`} className="dk-stage-photo" />
+                  <div className="absolute right-4 top-4">
+                    <OriginMenu
+                      triggerLabel={`More for ${event.title}`}
+                      triggerClassName="dk-btn !bg-[var(--ui-deep)] !px-3 !text-[var(--ui-ink)]"
+                      trigger={<MoreHorizontal className="h-5 w-5" />}
+                      items={[
+                        {
+                          label: copiedSlug === event.slug ? "Copied" : "Copy guest link",
+                          icon: <Copy className="h-4 w-4" />,
+                          onSelect: () => copyGuestLink(event.slug),
+                        },
+                        { label: "Open the site", icon: <ExternalLink className="h-4 w-4" />, href: `/${event.slug}` },
+                        ...(event.planTier !== "grand"
+                          ? [
+                              {
+                                label: `Upgrade from ${TIER_LABELS[event.planTier]}`,
+                                icon: <Crown className="h-4 w-4" />,
+                                onSelect: () => router.push(`/dashboard/${event.slug}?openUpgrade=1`),
+                              },
+                            ]
+                          : []),
+                      ]}
+                    />
                   </div>
-                </div>
+                  <h2 className="font-display !text-[clamp(2.1rem,4.6vw,4rem)]">{event.title}</h2>
+                  <p className="mt-3">
+                    {new Date(event.eventDate).toLocaleDateString("en-NG", { day: "numeric", month: "long", year: "numeric" })}
+                    , {event.venueName}, {event.city}
+                  </p>
+                  <p className="mt-1 text-[15px] text-[var(--ui-muted)]">
+                    {seats} seats, {bundle.pledges.length} gifts, {formatNgn(cash)} in cash.{" "}
+                    {event.isPublished ? "Live" : "Draft"}
+                    {event.hostId !== session.userId ? ", you are a co-host" : ""}
+                  </p>
+                  <div className="mt-5 flex flex-wrap items-center gap-3">
+                    <Magnetic>
+                      <Link href={`/dashboard/${event.slug}`} className="dk-btn mk-press">
+                        <span className="mag-label">Manage event</span>
+                      </Link>
+                    </Magnetic>
+                    <span className="text-sm font-semibold text-[var(--ui-accent)]">/{event.slug}</span>
+                  </div>
+                </article>
               );
             })}
           </div>
@@ -889,9 +730,9 @@ export function HostDashboardOverviewClient({
 
       {/* ================= PRIMARY EVENT SETUP MODAL (HOST DASHBOARD) ================= */}
       {setupOpen && (
-        <div className="fixed inset-0 z-40 flex items-start justify-center overflow-y-auto bg-black/60 p-4 py-8 backdrop-blur-xs">
+        <div className="mk-dialog-veil fixed inset-0 z-[66] flex items-start justify-center overflow-y-auto p-4 py-8 backdrop-blur-sm" style={paletteVars(palette) as React.CSSProperties}>
           <div
-            className="relative my-auto w-full max-w-5xl overflow-hidden rounded-[2rem] border bg-white shadow-2xl"
+            className="mk-dialog relative my-auto w-full max-w-5xl overflow-hidden dk-card shadow-2xl text-[var(--ui-ink)]"
             style={{ borderColor: palette.border }}
           >
             <div
@@ -900,7 +741,7 @@ export function HostDashboardOverviewClient({
             >
               <div>
                 <p
-                  className="text-[11px] font-bold uppercase tracking-[0.22em]"
+                  className="text-xs font-bold"
                   style={{ color: palette.secondary }}
                 >
                   Primary Event Setup
@@ -912,7 +753,7 @@ export function HostDashboardOverviewClient({
               <button
                 type="button"
                 onClick={() => setSetupOpen(false)}
-                className="rounded-full bg-white/10 p-2 text-white/80 hover:bg-white/20"
+                className="rounded-full bg-[var(--ui-panel)] p-2 text-white/80 hover:bg-[var(--ui-raised)]"
                 aria-label="Close setup modal"
               >
                 <X className="h-5 w-5" />
@@ -923,7 +764,7 @@ export function HostDashboardOverviewClient({
               <form onSubmit={handleContinueToPay} className="space-y-5 lg:col-span-7">
                 <div>
                   <label
-                    className="block text-xs font-bold uppercase tracking-wider"
+                    className="block text-[13px] font-bold"
                     style={{ color: palette.muted }}
                   >
                     Event Type
@@ -943,7 +784,7 @@ export function HostDashboardOverviewClient({
                         key={key}
                         type="button"
                         onClick={() => setEventType(key)}
-                        className="rounded-xl border px-3 py-2 text-xs font-bold transition"
+                        className="rounded-xl border px-3 py-2 text-[13px] font-bold mk-press"
                         style={
                           eventType === key
                             ? {
@@ -962,10 +803,10 @@ export function HostDashboardOverviewClient({
 
                 {eventType === "wedding" && (
                   <div>
-                    <label className="block text-xs font-semibold">
+                    <label className="block text-[13px] font-semibold">
                       Wedding music style
                     </label>
-                    <p className="mt-0.5 text-[11px]" style={{ color: palette.muted }}>
+                    <p className="mt-0.5 text-xs" style={{ color: palette.muted }}>
                       We&apos;ll play the most popular song in this style on your site by default. You can change it anytime.
                     </p>
                     <div className="mt-2 grid grid-cols-3 gap-2">
@@ -980,7 +821,7 @@ export function HostDashboardOverviewClient({
                           key={key}
                           type="button"
                           onClick={() => setWeddingMusicStyle(key)}
-                          className="rounded-xl border px-3 py-2 text-xs font-bold transition"
+                          className="rounded-xl border px-3 py-2 text-[13px] font-bold mk-press"
                           style={
                             weddingMusicStyle === key
                               ? {
@@ -1000,7 +841,7 @@ export function HostDashboardOverviewClient({
 
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div>
-                    <label className="block text-xs font-semibold">Event Title *</label>
+                    <label className="block text-[13px] font-semibold">Event Title *</label>
                     <input
                       type="text"
                       required
@@ -1015,7 +856,7 @@ export function HostDashboardOverviewClient({
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold">
+                    <label className="block text-[13px] font-semibold">
                       Celebrant / Couple Name(s) *
                     </label>
                     <input
@@ -1038,7 +879,7 @@ export function HostDashboardOverviewClient({
 
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div>
-                    <label className="block text-xs font-semibold">
+                    <label className="block text-[13px] font-semibold">
                       Event Hashtag (Your Guest Link) *
                     </label>
                     <input
@@ -1050,12 +891,12 @@ export function HostDashboardOverviewClient({
                       className="mt-1 w-full rounded-xl border px-3.5 py-2.5 text-sm outline-none"
                       style={{ borderColor: palette.border }}
                     />
-                    <p className="mt-1 font-mono text-[11px]" style={{ color: palette.accent }}>
+                    <p className="mt-1 font-mono text-xs" style={{ color: palette.accent }}>
                       Guest link: /{liveGuestSlug}
                     </p>
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold">WhatsApp / Phone *</label>
+                    <label className="block text-[13px] font-semibold">WhatsApp / Phone *</label>
                     <input
                       type="tel"
                       required
@@ -1070,7 +911,7 @@ export function HostDashboardOverviewClient({
 
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div>
-                    <label className="block text-xs font-semibold">
+                    <label className="block text-[13px] font-semibold">
                       Event Date &amp; Start Time *
                     </label>
                     <input
@@ -1083,7 +924,7 @@ export function HostDashboardOverviewClient({
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold">City *</label>
+                    <label className="block text-[13px] font-semibold">City *</label>
                     <input
                       type="text"
                       required
@@ -1098,7 +939,7 @@ export function HostDashboardOverviewClient({
 
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div>
-                    <label className="block text-xs font-semibold">Venue Name *</label>
+                    <label className="block text-[13px] font-semibold">Venue Name *</label>
                     <input
                       type="text"
                       required
@@ -1110,7 +951,7 @@ export function HostDashboardOverviewClient({
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold">Street Address</label>
+                    <label className="block text-[13px] font-semibold">Street Address</label>
                     <input
                       type="text"
                       value={venueAddress}
@@ -1124,7 +965,7 @@ export function HostDashboardOverviewClient({
 
                 <div>
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <label className="block text-xs font-semibold">
+                    <label className="block text-[13px] font-semibold">
                       Google Maps Directions Link (Auto-generated)
                     </label>
                     {mapUrlManual && (
@@ -1136,7 +977,7 @@ export function HostDashboardOverviewClient({
                             buildAutoGoogleMapsDirectionsUrl(venueName, venueAddress, city)
                           );
                         }}
-                        className="text-[11px] font-bold underline"
+                        className="text-xs font-bold underline"
                         style={{ color: palette.accent }}
                       >
                         Reset to Auto Link
@@ -1159,10 +1000,10 @@ export function HostDashboardOverviewClient({
                       }
                     }}
                     placeholder="Auto-fills as you type Venue Name, Address & City..."
-                    className="mt-1 w-full rounded-xl border px-3.5 py-2 font-mono text-xs outline-none"
+                    className="mt-1 w-full rounded-xl border px-3.5 py-2 font-mono text-[13px] outline-none"
                     style={{ borderColor: palette.border }}
                   />
-                  <p className="mt-1 text-[11px]" style={{ color: palette.muted }}>
+                  <p className="mt-1 text-xs" style={{ color: palette.muted }}>
                     Generated live from your event location. Paste a custom pin link anytime
                     or disable Directions later from your dashboard.
                   </p>
@@ -1170,7 +1011,7 @@ export function HostDashboardOverviewClient({
 
                 <div>
                   <label
-                    className="block text-xs font-bold uppercase tracking-wider"
+                    className="block text-[13px] font-bold"
                     style={{ color: palette.muted }}
                   >
                     Your Two Event Colours
@@ -1189,28 +1030,20 @@ export function HostDashboardOverviewClient({
                 </div>
 
                 {formError && (
-                  <p className="rounded-xl bg-red-50 px-4 py-3 text-xs font-semibold text-red-700">
+                  <p className="rounded-xl bg-red-400/15 px-4 py-3 text-[13px] font-semibold text-red-200">
                     {formError}
                   </p>
                 )}
 
-                <button
+                <ProgressButton
                   type="submit"
-                  disabled={launchingFree || checkoutBusy}
-                  className="w-full rounded-full px-6 py-4 text-sm font-bold shadow-md transition hover:opacity-95 disabled:opacity-60"
-                  style={{
-                    backgroundColor: isFreeDiscount ? "#047857" : palette.accent,
-                    color: "#FFFFFF",
-                  }}
+                  busy={launchingFree || checkoutBusy}
+                  className="dk-btn w-full !min-h-[56px]"
                 >
-                  {launchingFree
-                    ? `Launching /${liveGuestSlug}...`
-                    : checkoutBusy
-                    ? "Redirecting to checkout..."
-                    : isFreeDiscount
-                    ? `Launch /${liveGuestSlug} Free (${appliedDiscount?.code} · ₦0)`
-                    : `Pay ${formatNgn(finalAmountNgn)} & Launch /${liveGuestSlug}`}
-                </button>
+                  {isFreeDiscount
+                    ? `Launch /${liveGuestSlug} free with ${appliedDiscount?.code}`
+                    : `Pay ${formatNgn(finalAmountNgn)} and launch /${liveGuestSlug}`}
+                </ProgressButton>
               </form>
 
               {/* Package selector */}
@@ -1220,7 +1053,7 @@ export function HostDashboardOverviewClient({
                   style={{ backgroundColor: palette.curtainBg }}
                 >
                   <p
-                    className="text-xs font-bold uppercase tracking-widest"
+                    className="text-[13px] font-bold"
                     style={{ color: palette.secondary }}
                   >
                     Select Package (One-Time)
@@ -1233,7 +1066,7 @@ export function HostDashboardOverviewClient({
                           key={plan.id}
                           type="button"
                           onClick={() => setPlanTier(plan.id)}
-                          className="flex w-full items-start justify-between rounded-2xl border p-3.5 text-left transition"
+                          className="flex w-full items-start justify-between rounded-2xl border p-3.5 text-left mk-press"
                           style={{
                             borderColor: active
                               ? palette.secondary
@@ -1247,7 +1080,7 @@ export function HostDashboardOverviewClient({
                             <p className="font-display text-base font-semibold">
                               {plan.name}
                             </p>
-                            <p className="mt-0.5 text-[11px] text-white/65">
+                            <p className="mt-0.5 text-xs text-white/65">
                               {plan.summary}
                             </p>
                           </div>
@@ -1262,13 +1095,13 @@ export function HostDashboardOverviewClient({
                     })}
                   </div>
 
-                  <div className="mt-5 border-t border-white/15 pt-4">
-                    <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-white/70">
+                  <div className="mt-5 border-t border-[var(--ui-line)] pt-4">
+                    <p className="flex items-center gap-1.5 text-xs font-semibold text-white/70">
                       <Tag className="h-3.5 w-3.5" style={{ color: palette.secondary }} />
                       Discount Code
                     </p>
                     {appliedDiscount?.valid ? (
-                      <div className="mt-2.5 rounded-2xl border border-emerald-400/40 bg-emerald-500/15 p-3 text-xs">
+                      <div className="mt-2.5 rounded-2xl border border-emerald-300/40 bg-emerald-500/15 p-3 text-[13px]">
                         <div className="flex items-center justify-between gap-2">
                           <span className="font-mono font-bold text-emerald-200">
                             {appliedDiscount.code} ({appliedDiscount.label})
@@ -1280,12 +1113,12 @@ export function HostDashboardOverviewClient({
                               setDiscountInput("");
                               setDiscountError(null);
                             }}
-                            className="text-[11px] font-bold text-white/80 underline hover:text-white"
+                            className="text-xs font-bold text-white/80 underline hover:text-white"
                           >
                             Remove
                           </button>
                         </div>
-                        <div className="mt-2 space-y-1 text-[11px] text-white/80">
+                        <div className="mt-2 space-y-1 text-xs text-white/80">
                           <div className="flex justify-between">
                             <span>Original ({selectedPlan.name})</span>
                             <span className="line-through">
@@ -1296,7 +1129,7 @@ export function HostDashboardOverviewClient({
                             <span>Discount</span>
                             <span>-{formatNgn(appliedDiscount.discountAmountNgn)}</span>
                           </div>
-                          <div className="flex justify-between border-t border-white/15 pt-1 text-sm font-bold text-white">
+                          <div className="flex justify-between border-t border-[var(--ui-line)] pt-1 text-sm font-bold text-white">
                             <span>Total Due</span>
                             <span>
                               {isFreeDiscount ? "₦0 (Free)" : formatNgn(finalAmountNgn)}
@@ -1314,30 +1147,30 @@ export function HostDashboardOverviewClient({
                             setDiscountError(null);
                           }}
                           placeholder="Enter code (e.g. LAUNCH50)"
-                          className="min-w-0 flex-1 rounded-xl border border-white/20 bg-white/10 px-3 py-2 font-mono text-xs font-semibold uppercase text-white placeholder:text-white/45 outline-none focus:border-white"
+                          className="min-w-0 flex-1 rounded-xl border border-[var(--ui-line)] bg-[var(--ui-panel)] px-3 py-2 font-mono text-[13px] font-semibold uppercase outline-none focus:border-[var(--ui-line)]"
                         />
                         <button
                           type="button"
                           disabled={discountBusy}
                           onClick={handleApplyDiscount}
-                          className="shrink-0 rounded-xl bg-white px-3.5 py-2 text-xs font-bold text-[#22130C] transition hover:bg-white/90 disabled:opacity-60"
+                          className="shrink-0 rounded-xl bg-[var(--ui-panel)] px-3.5 py-2 text-[13px] font-bold text-[var(--ui-ink)] mk-press hover:bg-[var(--ui-raised)] disabled:opacity-60"
                         >
                           {discountBusy ? "..." : "Apply"}
                         </button>
                       </div>
                     )}
                     {discountError && (
-                      <p className="mt-1.5 text-[11px] font-medium text-amber-300">
+                      <p className="mt-1.5 text-xs font-medium text-amber-300">
                         {discountError}
                       </p>
                     )}
                   </div>
 
-                  <div className="mt-5 border-t border-white/15 pt-4">
-                    <p className="text-[11px] font-semibold uppercase tracking-wider text-white/60">
+                  <div className="mt-5 border-t border-[var(--ui-line)] pt-4">
+                    <p className="text-xs font-semibold text-white/60">
                       Included in {selectedPlan.name}
                     </p>
-                    <ul className="mt-2.5 space-y-2 text-xs text-white/85">
+                    <ul className="mt-2.5 space-y-2 text-[13px] text-white/85">
                       {selectedPlan.features.map((f) => (
                         <li key={f} className="flex items-start gap-2">
                           <Check

@@ -41,7 +41,9 @@ import {
   type StoryMusicTrack,
 } from "@/lib/types";
 import { formatDiscountLabel, formatDiscountScope } from "@/lib/discounts";
-import { deriveEventPalette } from "@/lib/theme-engine";
+import { deriveEventPalette, paletteVars } from "@/lib/theme-engine";
+import { CountUp, HoldToConfirm, ProgressButton, SearchExpand, SquashToggle, TabPills } from "@/components/motion/kit";
+import "@/components/dashboard/dashboard.css";
 import { createClient as createBrowserSupabase, isSupabaseConfigured } from "@/lib/supabase/client";
 import { LogoutButton } from "@/components/LogoutButton";
 import { MUSIC_CATEGORIES as LIBRARY_MUSIC_CATEGORIES } from "@/lib/music";
@@ -617,41 +619,41 @@ export function AdminConsoleClient({
   );
 
   return (
-    <div className="min-h-screen bg-[#F4F3F0] text-[#171412]">
+    <div className="ui-deep min-h-dvh" style={paletteVars(previewPalette) as React.CSSProperties}>
       {toast && (
-        <div className="fixed bottom-6 right-6 z-50 flex items-center gap-2 rounded-full bg-[#171412] px-5 py-3 text-xs font-semibold text-white shadow-xl">
+        <div className="fixed bottom-6 right-6 z-50 flex items-center gap-2 rounded-full bg-[var(--ui-ink)] px-5 py-3 text-[13px] font-semibold text-[var(--ui-deep)] shadow-xl">
           <CheckCircle2 className="h-4 w-4 text-emerald-400" />
           {toast}
         </div>
       )}
 
       {/* Top Admin Bar */}
-      <header className="sticky top-0 z-30 border-b border-black/10 bg-[#171412] text-white">
+      <header className="sticky top-0 z-30 border-b border-[var(--ui-line)] bg-[var(--ui-deep)]">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-4">
           <div className="flex items-center gap-3">
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-white text-sm font-bold text-[#171412]">
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--ui-panel)] text-sm font-bold text-[var(--ui-ink)]">
               <Shield className="h-4 w-4" />
             </span>
             <div>
               <p className="font-display text-lg font-semibold leading-none">
                 {settings.platformName} Admin
               </p>
-              <p className="mt-1 text-[11px] text-white/60">
+              <p className="mt-1 text-xs text-white/60">
                 Host signups, live events, pricing, and platform controls
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 text-xs font-semibold">
+          <div className="flex items-center gap-2 text-[13px] font-semibold">
             <Link
               href="/"
-              className="rounded-full border border-white/20 px-4 py-2 text-white/85 transition hover:bg-white/10"
+              className="rounded-full border border-[var(--ui-line)] px-4 py-2 text-white/85 mk-press hover:bg-[var(--ui-raised)]"
             >
               View Site
             </Link>
             <LogoutButton
               redirectTo="/admin/login"
-              className="inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-2 text-xs font-bold text-[#171412] transition hover:bg-white/90"
+              className="inline-flex items-center gap-1.5 rounded-full bg-[var(--ui-panel)] px-4 py-2 text-[13px] font-bold text-[var(--ui-ink)] mk-press hover:bg-[var(--ui-raised)]"
             />
           </div>
         </div>
@@ -660,94 +662,84 @@ export function AdminConsoleClient({
       <main className="mx-auto max-w-7xl px-4 py-8">
         {/* Executive KPI Row */}
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="rounded-2xl border border-black/10 bg-white p-5">
-            <p className="text-xs font-medium text-neutral-500">Pending Signups</p>
+          <div className="rounded-2xl dk-card p-5">
+            <p className="text-[13px] font-medium text-[var(--ui-muted)]">Pending Signups</p>
             <p className="mt-2 font-display text-3xl font-semibold">
-              {pendingHostsCount}
+              <CountUp value={pendingHostsCount} />
             </p>
-            <p className="mt-1 text-xs text-neutral-500">
+            <p className="mt-1 text-[13px] text-[var(--ui-muted)]">
               {approvedHostsCount} approved hosts total
             </p>
           </div>
 
-          <div className="rounded-2xl border border-black/10 bg-white p-5">
-            <p className="text-xs font-medium text-neutral-500">Hosted Events</p>
+          <div className="rounded-2xl dk-card p-5">
+            <p className="text-[13px] font-medium text-[var(--ui-muted)]">Hosted Events</p>
             <p className="mt-2 font-display text-3xl font-semibold">
-              {events.length}
+              <CountUp value={events.length} />
             </p>
-            <p className="mt-1 text-xs text-neutral-500">
+            <p className="mt-1 text-[13px] text-[var(--ui-muted)]">
               {events.filter((e) => e.event.isPublished).length} currently live
             </p>
           </div>
 
-          <div className="rounded-2xl border border-black/10 bg-white p-5">
-            <p className="text-xs font-medium text-neutral-500">Plan Revenue</p>
+          <div className="rounded-2xl dk-card p-5">
+            <p className="text-[13px] font-medium text-[var(--ui-muted)]">Plan Revenue</p>
             <p className="mt-2 font-display text-3xl font-semibold">
-              {formatNgn(planRevenueNgn)}
+              <CountUp value={planRevenueNgn} format={formatNgn} />
             </p>
-            <p className="mt-1 text-xs text-neutral-500">
+            <p className="mt-1 text-[13px] text-[var(--ui-muted)]">
               One-time event packages
             </p>
           </div>
 
-          <div className="rounded-2xl border border-black/10 bg-white p-5">
-            <p className="text-xs font-medium text-neutral-500">
+          <div className="rounded-2xl dk-card p-5">
+            <p className="text-[13px] font-medium text-[var(--ui-muted)]">
               Guest Payment Volume
             </p>
             <p className="mt-2 font-display text-3xl font-semibold">
-              {formatNgn(guestVolumeNgn)}
+              <CountUp value={guestVolumeNgn} format={formatNgn} />
             </p>
-            <p className="mt-1 text-xs text-neutral-500">
+            <p className="mt-1 text-[13px] text-[var(--ui-muted)]">
               Fee rate: {settings.paystackFeePercent}%
             </p>
           </div>
         </div>
 
         {/* Section Tabs */}
-        <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-b border-black/10 pb-3">
-          <div className="flex flex-wrap gap-2">
-            {[
+        <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-b border-[var(--ui-line)] pb-3">
+          <div className="dk-admin-tabs">
+            <TabPills
+              label="Admin sections"
+              active={tab}
+              onChange={setTab}
+              items={([
               { id: "hosts", label: "Host Signups", icon: Users, count: hosts.length },
               { id: "events", label: "Hosted Events", icon: Calendar, count: events.length },
               { id: "discounts", label: "Discount Codes", icon: Tag, count: discountCodes.length },
               { id: "music", label: "Story Music", icon: Music, count: storyMusic.length },
               { id: "admins", label: "Manage Admins", icon: ShieldCheck, count: admins.length },
               { id: "settings", label: "General Settings", icon: Settings },
-            ].map((item) => {
-              const Icon = item.icon;
-              const active = tab === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => setTab(item.id as AdminTab)}
-                  className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-bold transition ${
-                    active
-                      ? "bg-[#171412] text-white"
-                      : "bg-white text-neutral-700 hover:bg-neutral-200/70"
-                  }`}
-                >
-                  <Icon className="h-3.5 w-3.5" />
-                  {item.label}
-                  {typeof item.count === "number" && (
-                    <span
-                      className={`rounded-full px-1.5 py-0.5 text-[10px] ${
-                        active ? "bg-white/20 text-white" : "bg-black/5 text-neutral-700"
-                      }`}
-                    >
-                      {item.count}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
+            ] as Array<{ id: AdminTab; label: string; icon: typeof Users; count?: number }>).map((item) => {
+                const Icon = item.icon;
+                return {
+                  id: item.id,
+                  label: (
+                    <>
+                      <Icon className="h-4 w-4" />
+                      {item.label}
+                      {typeof item.count === "number" && <span className="dk-badge !ml-1">{item.count}</span>}
+                    </>
+                  ),
+                };
+              })}
+            />
           </div>
 
           {tab === "hosts" && (
             <button
               type="button"
               onClick={() => setShowAddHost((v) => !v)}
-              className="inline-flex items-center gap-1.5 rounded-full bg-[#171412] px-4 py-2 text-xs font-bold text-white hover:bg-neutral-800"
+              className="inline-flex items-center gap-1.5 rounded-full bg-[var(--ui-ink)] px-4 py-2 text-[13px] font-bold text-[var(--ui-deep)] hover:opacity-90"
             >
               <Plus className="h-3.5 w-3.5" />
               Add Host Manually
@@ -761,7 +753,7 @@ export function AdminConsoleClient({
             {showAddHost && (
               <form
                 onSubmit={handleAddHost}
-                className="rounded-2xl border border-black/10 bg-white p-6"
+                className="rounded-2xl border border-[var(--ui-line)] bg-[var(--ui-panel)] p-6"
               >
                 <h2 className="font-display text-xl font-semibold">
                   Onboard Event Host
@@ -772,7 +764,7 @@ export function AdminConsoleClient({
                     value={newHostName}
                     onChange={(e) => setNewHostName(e.target.value)}
                     placeholder="Host full name *"
-                    className="rounded-xl border border-black/15 px-3.5 py-2.5 text-sm"
+                    className="rounded-xl border border-[var(--ui-line)] px-3.5 py-2.5 text-sm"
                   />
                   <input
                     required
@@ -780,24 +772,24 @@ export function AdminConsoleClient({
                     value={newHostEmail}
                     onChange={(e) => setNewHostEmail(e.target.value)}
                     placeholder="Email address *"
-                    className="rounded-xl border border-black/15 px-3.5 py-2.5 text-sm"
+                    className="rounded-xl border border-[var(--ui-line)] px-3.5 py-2.5 text-sm"
                   />
                   <input
                     value={newHostPhone}
                     onChange={(e) => setNewHostPhone(e.target.value)}
                     placeholder="Phone / WhatsApp"
-                    className="rounded-xl border border-black/15 px-3.5 py-2.5 text-sm"
+                    className="rounded-xl border border-[var(--ui-line)] px-3.5 py-2.5 text-sm"
                   />
                   <input
                     value={newHostCity}
                     onChange={(e) => setNewHostCity(e.target.value)}
                     placeholder="City"
-                    className="rounded-xl border border-black/15 px-3.5 py-2.5 text-sm"
+                    className="rounded-xl border border-[var(--ui-line)] px-3.5 py-2.5 text-sm"
                   />
                   <select
                     value={newHostType}
                     onChange={(e) => setNewHostType(e.target.value as EventType)}
-                    className="rounded-xl border border-black/15 px-3.5 py-2.5 text-sm"
+                    className="rounded-xl border border-[var(--ui-line)] px-3.5 py-2.5 text-sm"
                   >
                     <option value="wedding">Wedding</option>
                     <option value="birthday">Birthday</option>
@@ -809,7 +801,7 @@ export function AdminConsoleClient({
                   <select
                     value={newHostPlan}
                     onChange={(e) => setNewHostPlan(e.target.value as PlanTier)}
-                    className="rounded-xl border border-black/15 px-3.5 py-2.5 text-sm"
+                    className="rounded-xl border border-[var(--ui-line)] px-3.5 py-2.5 text-sm"
                   >
                     <option value="celebration">Basic Plan (₦20k)</option>
                     <option value="royal">Popular Plan (₦30k)</option>
@@ -819,20 +811,16 @@ export function AdminConsoleClient({
                     value={newHostNotes}
                     onChange={(e) => setNewHostNotes(e.target.value)}
                     placeholder="Internal note (event date, domain request...)"
-                    className="rounded-xl border border-black/15 px-3.5 py-2.5 text-sm sm:col-span-2"
+                    className="rounded-xl border border-[var(--ui-line)] px-3.5 py-2.5 text-sm sm:col-span-2"
                   />
-                  <button
-                    type="submit"
-                    disabled={busy}
-                    className="rounded-full bg-[#171412] px-5 py-2.5 text-xs font-bold text-white hover:bg-neutral-800"
-                  >
+                  <ProgressButton type="submit" busy={busy} className="dk-btn w-full">
                     Save &amp; Approve Host
-                  </button>
+                  </ProgressButton>
                 </div>
               </form>
             )}
 
-            <div className="rounded-2xl border border-black/10 bg-white p-6">
+            <div className="rounded-2xl border border-[var(--ui-line)] bg-[var(--ui-panel)] p-6">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex flex-wrap gap-1.5">
                   {(["all", "pending", "approved", "suspended"] as const).map(
@@ -841,10 +829,10 @@ export function AdminConsoleClient({
                         key={status}
                         type="button"
                         onClick={() => setHostFilter(status)}
-                        className={`rounded-full px-3.5 py-1.5 text-xs font-bold capitalize transition ${
+                        className={`rounded-full px-3.5 py-1.5 text-[13px] font-bold capitalize mk-press ${
                           hostFilter === status
-                            ? "bg-[#171412] text-white"
-                            : "bg-neutral-100 text-neutral-600 hover:bg-neutral-200"
+                            ? "bg-[var(--ui-ink)] text-[var(--ui-deep)]"
+                            : "bg-[var(--ui-raised)] text-[var(--ui-muted)] hover:bg-[var(--ui-raised)]"
                         }`}
                       >
                         {status}
@@ -853,17 +841,12 @@ export function AdminConsoleClient({
                   )}
                 </div>
 
-                <input
-                  value={hostSearch}
-                  onChange={(e) => setHostSearch(e.target.value)}
-                  placeholder="Search host name, email, city..."
-                  className="rounded-full border border-black/15 px-4 py-1.5 text-xs outline-none focus:border-black"
-                />
+                <SearchExpand value={hostSearch} onChange={setHostSearch} label="Search hosts" placeholder="Name, email or city" />
               </div>
 
               <div className="mt-5 overflow-x-auto">
                 <table className="w-full text-left text-sm">
-                  <thead className="border-b border-black/10 text-[11px] uppercase tracking-wider text-neutral-500">
+                  <thead className="border-b border-[var(--ui-line)] text-xs text-[var(--ui-muted)]">
                     <tr>
                       <th className="pb-3 pr-4">Host</th>
                       <th className="pb-3 pr-4">Event / Plan</th>
@@ -872,38 +855,38 @@ export function AdminConsoleClient({
                       <th className="pb-3 text-right">Actions</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-black/10">
+                  <tbody className="divide-y divide-[var(--ui-line)]">
                     {filteredHosts.map((host) => (
                       <tr key={host.id}>
                         <td className="py-4 pr-4">
-                          <p className="font-semibold text-[#171412]">{host.fullName}</p>
-                          <p className="text-xs text-neutral-500">
+                          <p className="font-semibold text-[var(--ui-ink)]">{host.fullName}</p>
+                          <p className="text-[13px] text-[var(--ui-muted)]">
                             {host.email} · {host.phone}
                           </p>
                           {host.notes && (
-                            <p className="mt-1 text-xs text-neutral-600">{host.notes}</p>
+                            <p className="mt-1 text-[13px] text-[var(--ui-muted)]">{host.notes}</p>
                           )}
                         </td>
-                        <td className="py-4 pr-4 text-xs">
+                        <td className="py-4 pr-4 text-[13px]">
                           <span className="font-semibold capitalize">
                             {host.plannedEventType}
                           </span>
                           <span className="mx-1.5 text-neutral-300">/</span>
-                          <span className="uppercase text-neutral-600">
+                          <span className="uppercase text-[var(--ui-muted)]">
                             {host.planTier}
                           </span>
                         </td>
-                        <td className="py-4 pr-4 text-xs text-neutral-600">
+                        <td className="py-4 pr-4 text-[13px] text-[var(--ui-muted)]">
                           {host.city}
                         </td>
                         <td className="py-4 pr-4">
                           <span
-                            className={`inline-block rounded-full px-2.5 py-0.5 text-[11px] font-bold capitalize ${
+                            className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-bold capitalize ${
                               host.status === "approved"
-                                ? "bg-emerald-100 text-emerald-800"
+                                ? "bg-emerald-400/15 text-emerald-200"
                                 : host.status === "pending"
-                                ? "bg-amber-100 text-amber-800"
-                                : "bg-red-100 text-red-700"
+                                ? "bg-amber-400/15 text-amber-200"
+                                : "bg-red-400/15 text-red-200"
                             }`}
                           >
                             {host.status}
@@ -916,7 +899,7 @@ export function AdminConsoleClient({
                                 type="button"
                                 disabled={busy}
                                 onClick={() => handleHostStatus(host.id, "approved")}
-                                className="inline-flex items-center gap-1 rounded-full bg-emerald-700 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-emerald-800"
+                                className="inline-flex items-center gap-1 rounded-full bg-emerald-700 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-800"
                               >
                                 <UserCheck className="h-3 w-3" />
                                 Approve
@@ -927,20 +910,16 @@ export function AdminConsoleClient({
                                 type="button"
                                 disabled={busy}
                                 onClick={() => handleHostStatus(host.id, "suspended")}
-                                className="inline-flex items-center gap-1 rounded-full border border-black/15 px-3 py-1.5 text-[11px] font-bold text-neutral-700 hover:bg-neutral-100"
+                                className="inline-flex items-center gap-1 rounded-full border border-[var(--ui-line)] px-3 py-1.5 text-xs font-bold text-[var(--ui-muted)] hover:bg-[var(--ui-raised)]"
                               >
                                 <Ban className="h-3 w-3" />
                                 Suspend
                               </button>
                             )}
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteHost(host.id)}
-                              className="rounded-full p-1.5 text-red-600 hover:bg-red-50"
-                              aria-label={`Delete ${host.fullName}`}
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </button>
+                            <HoldToConfirm className="dk-hold" aria-label={`Delete ${host.fullName}. Press and hold.`}  onConfirm={() => handleDeleteHost(host.id)}>
+<Trash2 className="h-3.5 w-3.5" />
+Delete
+</HoldToConfirm>
                           </div>
                         </td>
                       </tr>
@@ -948,7 +927,7 @@ export function AdminConsoleClient({
                   </tbody>
                 </table>
                 {filteredHosts.length === 0 && (
-                  <p className="py-8 text-center text-sm text-neutral-500">
+                  <p className="py-8 text-center text-sm text-[var(--ui-muted)]">
                     No host accounts match your filter.
                   </p>
                 )}
@@ -959,13 +938,13 @@ export function AdminConsoleClient({
 
         {/* ================= TAB 2: HOSTED EVENTS ================= */}
         {tab === "events" && (
-          <div className="mt-6 rounded-2xl border border-black/10 bg-white p-6">
+          <div className="mt-6 rounded-2xl border border-[var(--ui-line)] bg-[var(--ui-panel)] p-6">
             <h2 className="font-display text-xl font-semibold">
               All Hosted Events ({events.length})
             </h2>
             <div className="mt-4 overflow-x-auto">
               <table className="w-full text-left text-sm">
-                <thead className="border-b border-black/10 text-[11px] uppercase tracking-wider text-neutral-500">
+                <thead className="border-b border-[var(--ui-line)] text-xs text-[var(--ui-muted)]">
                   <tr>
                     <th className="pb-3 pr-4">Event</th>
                     <th className="pb-3 pr-4">Colours</th>
@@ -975,7 +954,7 @@ export function AdminConsoleClient({
                     <th className="pb-3 text-right">Controls</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-black/10">
+                <tbody className="divide-y divide-[var(--ui-line)]">
                   {events.map((b) => {
                     const seats = b.rsvps.reduce((s, r) => s + r.guestsCount, 0);
                     const cash = b.cashGifts.reduce((s, c) => s + c.amountNgn, 0);
@@ -987,39 +966,39 @@ export function AdminConsoleClient({
                       <tr key={b.event.id}>
                         <td className="py-4 pr-4">
                           <p className="font-semibold">{b.event.title}</p>
-                          <p className="text-xs text-neutral-500">
+                          <p className="text-[13px] text-[var(--ui-muted)]">
                             {b.event.eventType} · /e/{b.event.slug} · {b.event.city}
                           </p>
                         </td>
                         <td className="py-4 pr-4">
                           <div className="flex items-center gap-1.5">
                             <span
-                              className="h-5 w-5 rounded-full border border-black/15"
+                              className="h-5 w-5 rounded-full border border-[var(--ui-line)]"
                               style={{ backgroundColor: b.event.primaryColor }}
                               title={b.event.primaryColor}
                             />
                             <span
-                              className="h-5 w-5 rounded-full border border-black/15"
+                              className="h-5 w-5 rounded-full border border-[var(--ui-line)]"
                               style={{ backgroundColor: b.event.secondaryColor }}
                               title={b.event.secondaryColor}
                             />
                           </div>
                         </td>
-                        <td className="py-4 pr-4 text-xs">
+                        <td className="py-4 pr-4 text-[13px]">
                           <span className="font-bold uppercase">{b.event.planTier}</span>
-                          <p className="text-neutral-500">
+                          <p className="text-[var(--ui-muted)]">
                             {seats} / {b.event.guestCapacity} seats
                           </p>
                         </td>
-                        <td className="py-4 pr-4 text-xs font-semibold">
+                        <td className="py-4 pr-4 text-[13px] font-semibold">
                           {formatNgn(cash + outfits)}
                         </td>
                         <td className="py-4 pr-4">
                           <span
-                            className={`inline-block rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                            className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-bold ${
                               b.event.isPublished
-                                ? "bg-emerald-100 text-emerald-800"
-                                : "bg-amber-100 text-amber-800"
+                                ? "bg-emerald-400/15 text-emerald-200"
+                                : "bg-amber-400/15 text-amber-200"
                             }`}
                           >
                             {b.event.isPublished ? "Live" : "Paused"}
@@ -1030,14 +1009,14 @@ export function AdminConsoleClient({
                             <Link
                               href={`/e/${b.event.slug}`}
                               target="_blank"
-                              className="inline-flex items-center gap-1 rounded-full border border-black/15 px-3 py-1.5 text-[11px] font-bold hover:bg-neutral-100"
+                              className="inline-flex items-center gap-1 rounded-full border border-[var(--ui-line)] px-3 py-1.5 text-xs font-bold hover:bg-[var(--ui-raised)]"
                             >
                               Site
                               <ExternalLink className="h-3 w-3" />
                             </Link>
                             <Link
                               href={`/dashboard/${b.event.slug}`}
-                              className="rounded-full border border-black/15 px-3 py-1.5 text-[11px] font-bold hover:bg-neutral-100"
+                              className="rounded-full border border-[var(--ui-line)] px-3 py-1.5 text-xs font-bold hover:bg-[var(--ui-raised)]"
                             >
                               Dashboard
                             </Link>
@@ -1049,18 +1028,14 @@ export function AdminConsoleClient({
                                   !b.event.isPublished
                                 )
                               }
-                              className="rounded-full bg-[#171412] px-3 py-1.5 text-[11px] font-bold text-white hover:bg-neutral-800"
+                              className="rounded-full bg-[var(--ui-ink)] px-3 py-1.5 text-xs font-bold text-[var(--ui-deep)] hover:opacity-90"
                             >
                               {b.event.isPublished ? "Pause" : "Publish"}
                             </button>
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteEvent(b.event.slug)}
-                              className="rounded-full p-1.5 text-red-600 hover:bg-red-50"
-                              aria-label={`Delete ${b.event.title}`}
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </button>
+                            <HoldToConfirm className="dk-hold" aria-label={`Delete ${b.event.title}. Press and hold.`}  onConfirm={() => handleDeleteEvent(b.event.slug)}>
+<Trash2 className="h-3.5 w-3.5" />
+Delete
+</HoldToConfirm>
                           </div>
                         </td>
                       </tr>
@@ -1078,20 +1053,20 @@ export function AdminConsoleClient({
             {/* Create Discount Code Form */}
             <form
               onSubmit={handleCreateDiscount}
-              className="space-y-4 rounded-3xl border border-black/10 bg-white p-6 lg:col-span-5"
+              className="space-y-4 rounded-3xl border border-[var(--ui-line)] bg-[var(--ui-panel)] p-6 lg:col-span-5"
             >
               <div>
                 <h2 className="font-display text-2xl font-semibold">
                   Create Discount Code
                 </h2>
-                <p className="mt-1 text-xs text-neutral-500">
+                <p className="mt-1 text-[13px] text-[var(--ui-muted)]">
                   Set percentage (up to 100% free) or fixed Naira off for all plans or
                   specific tiers. 100% discounts skip Paystack automatically.
                 </p>
               </div>
 
               <div>
-                <label className="block text-xs font-semibold">Promo Code *</label>
+                <label className="block text-[13px] font-semibold">Promo Code *</label>
                 <div className="mt-1.5 flex gap-2">
                   <input
                     required
@@ -1100,7 +1075,7 @@ export function AdminConsoleClient({
                       setDiscCode(e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, ""))
                     }
                     placeholder="LAUNCH50 or VIP100"
-                    className="flex-1 rounded-xl border border-black/15 px-3.5 py-2.5 font-mono text-sm font-bold uppercase outline-none focus:border-[#171412]"
+                    className="flex-1 rounded-xl border border-[var(--ui-line)] px-3.5 py-2.5 font-mono text-sm font-bold uppercase outline-none focus:border-[var(--ui-ink)]"
                   />
                   <button
                     type="button"
@@ -1109,7 +1084,7 @@ export function AdminConsoleClient({
                         `EVT${Math.random().toString(36).slice(2, 7).toUpperCase()}`
                       )
                     }
-                    className="rounded-xl border border-black/15 px-3 py-2 text-xs font-bold hover:bg-neutral-100"
+                    className="rounded-xl border border-[var(--ui-line)] px-3 py-2 text-[13px] font-bold hover:bg-[var(--ui-raised)]"
                   >
                     Generate
                   </button>
@@ -1117,20 +1092,20 @@ export function AdminConsoleClient({
               </div>
 
               <div>
-                <label className="block text-xs font-semibold">
+                <label className="block text-[13px] font-semibold">
                   Internal Description (optional)
                 </label>
                 <input
                   value={discDesc}
                   onChange={(e) => setDiscDesc(e.target.value)}
                   placeholder="Early bird launch or VIP free invite"
-                  className="mt-1.5 w-full rounded-xl border border-black/15 px-3.5 py-2.5 text-sm outline-none focus:border-[#171412]"
+                  className="mt-1.5 w-full rounded-xl border border-[var(--ui-line)] px-3.5 py-2.5 text-sm outline-none focus:border-[var(--ui-ink)]"
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold">Discount Type</label>
+                  <label className="block text-[13px] font-semibold">Discount Type</label>
                   <div className="mt-1.5 grid grid-cols-2 gap-1.5">
                     {(
                       [
@@ -1145,10 +1120,10 @@ export function AdminConsoleClient({
                           setDiscType(t);
                           setDiscValue(t === "percentage" ? "20" : "5000");
                         }}
-                        className={`rounded-xl border py-2 text-xs font-bold transition ${
+                        className={`rounded-xl border py-2 text-[13px] font-bold mk-press ${
                           discType === t
-                            ? "border-[#171412] bg-[#171412] text-white"
-                            : "border-black/15 text-neutral-700 hover:bg-neutral-50"
+                            ? "border-[var(--ui-ink)] bg-[var(--ui-ink)] text-[var(--ui-deep)]"
+                            : "border-[var(--ui-line)] text-[var(--ui-muted)] hover:bg-[var(--ui-raised)]"
                         }`}
                       >
                         {label}
@@ -1157,7 +1132,7 @@ export function AdminConsoleClient({
                   </div>
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold">
+                  <label className="block text-[13px] font-semibold">
                     {discType === "percentage" ? "Percentage (1–100%)" : "Amount Off (₦)"}
                   </label>
                   <input
@@ -1167,21 +1142,21 @@ export function AdminConsoleClient({
                     max={discType === "percentage" ? 100 : 1000000}
                     value={discValue}
                     onChange={(e) => setDiscValue(e.target.value)}
-                    className="mt-1.5 w-full rounded-xl border border-black/15 px-3.5 py-2 text-sm font-bold outline-none focus:border-[#171412]"
+                    className="mt-1.5 w-full rounded-xl border border-[var(--ui-line)] px-3.5 py-2 text-sm font-bold outline-none focus:border-[var(--ui-ink)]"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-semibold">Applies To Plans</label>
+                <label className="block text-[13px] font-semibold">Applies To Plans</label>
                 <div className="mt-2 flex flex-wrap gap-2">
                   <button
                     type="button"
                     onClick={() => setDiscAllPlans(true)}
-                    className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
+                    className={`rounded-full px-3.5 py-1.5 text-[13px] font-bold mk-press ${
                       discAllPlans
-                        ? "bg-[#171412] text-white"
-                        : "border border-black/15 bg-white text-neutral-700"
+                        ? "bg-[var(--ui-ink)] text-[var(--ui-deep)]"
+                        : "border border-[var(--ui-line)] bg-[var(--ui-panel)] text-[var(--ui-muted)]"
                     }`}
                   >
                     All Plans
@@ -1189,10 +1164,10 @@ export function AdminConsoleClient({
                   <button
                     type="button"
                     onClick={() => setDiscAllPlans(false)}
-                    className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
+                    className={`rounded-full px-3.5 py-1.5 text-[13px] font-bold mk-press ${
                       !discAllPlans
-                        ? "bg-[#171412] text-white"
-                        : "border border-black/15 bg-white text-neutral-700"
+                        ? "bg-[var(--ui-ink)] text-[var(--ui-deep)]"
+                        : "border border-[var(--ui-line)] bg-[var(--ui-panel)] text-[var(--ui-muted)]"
                     }`}
                   >
                     Specific Plan(s)
@@ -1214,10 +1189,10 @@ export function AdminConsoleClient({
                           key={tier}
                           type="button"
                           onClick={() => toggleSpecificPlan(tier)}
-                          className={`rounded-xl border px-2.5 py-2 text-[11px] font-bold transition ${
+                          className={`rounded-xl border px-2.5 py-2 text-xs font-bold mk-press ${
                             selected
-                              ? "border-[#AF390A] bg-[#AF390A]/10 text-[#AF390A]"
-                              : "border-black/15 text-neutral-600"
+                              ? "border-[var(--ui-accent)] bg-[var(--ui-accent)]/15 text-[var(--ui-accent)]"
+                              : "border-[var(--ui-line)] text-[var(--ui-muted)]"
                           }`}
                         >
                           {label}
@@ -1230,7 +1205,7 @@ export function AdminConsoleClient({
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold">
+                  <label className="block text-[13px] font-semibold">
                     Max Uses (optional)
                   </label>
                   <input
@@ -1239,53 +1214,49 @@ export function AdminConsoleClient({
                     value={discMaxUses}
                     onChange={(e) => setDiscMaxUses(e.target.value)}
                     placeholder="Unlimited"
-                    className="mt-1.5 w-full rounded-xl border border-black/15 px-3.5 py-2 text-sm outline-none focus:border-[#171412]"
+                    className="mt-1.5 w-full rounded-xl border border-[var(--ui-line)] px-3.5 py-2 text-sm outline-none focus:border-[var(--ui-ink)]"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold">
+                  <label className="block text-[13px] font-semibold">
                     Expiry Date (optional)
                   </label>
                   <input
                     type="date"
                     value={discExpiresAt}
                     onChange={(e) => setDiscExpiresAt(e.target.value)}
-                    className="mt-1.5 w-full rounded-xl border border-black/15 px-3.5 py-2 text-sm outline-none focus:border-[#171412]"
+                    className="mt-1.5 w-full rounded-xl border border-[var(--ui-line)] px-3.5 py-2 text-sm outline-none focus:border-[var(--ui-ink)]"
                   />
                 </div>
               </div>
 
               {discError && (
-                <p className="rounded-xl bg-red-50 px-3 py-2 text-xs font-semibold text-red-700">
+                <p className="rounded-xl bg-red-400/15 px-3 py-2 text-[13px] font-semibold text-red-200">
                   {discError}
                 </p>
               )}
 
-              <button
-                type="submit"
-                disabled={busy}
-                className="flex w-full items-center justify-center gap-2 rounded-full bg-[#171412] px-5 py-3 text-xs font-bold text-white transition hover:bg-neutral-800 disabled:opacity-60"
-              >
+              <ProgressButton type="submit" busy={busy} className="dk-btn w-full">
                 <Plus className="h-4 w-4" />
-                {busy ? "Saving..." : "Save Discount Code"}
-              </button>
+                Save Discount Code
+              </ProgressButton>
             </form>
 
             {/* Active & Past Discount Codes List */}
-            <div className="rounded-3xl border border-black/10 bg-white p-6 lg:col-span-7">
+            <div className="rounded-3xl border border-[var(--ui-line)] bg-[var(--ui-panel)] p-6 lg:col-span-7">
               <div className="flex items-center justify-between">
                 <div>
                   <h2 className="font-display text-2xl font-semibold">
                     Saved Discount Codes ({discountCodes.length})
                   </h2>
-                  <p className="mt-0.5 text-xs text-neutral-500">
+                  <p className="mt-0.5 text-[13px] text-[var(--ui-muted)]">
                     Stored in Supabase and validated live on the Host Setup checkout modal.
                   </p>
                 </div>
               </div>
 
               {discountCodes.length === 0 ? (
-                <div className="mt-6 rounded-2xl border border-dashed border-black/15 p-8 text-center text-sm text-neutral-500">
+                <div className="mt-6 rounded-2xl border border-dashed border-[var(--ui-line)] p-8 text-center text-sm text-[var(--ui-muted)]">
                   No discount codes yet. Create a percentage (e.g. 50% or 100% free) or fixed
                   Naira code on the left.
                 </div>
@@ -1304,11 +1275,11 @@ export function AdminConsoleClient({
                     return (
                       <div
                         key={dc.id}
-                        className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-black/10 bg-[#FAF9F7] p-4"
+                        className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[var(--ui-line)] bg-[var(--ui-deep)] p-4"
                       >
                         <div>
                           <div className="flex flex-wrap items-center gap-2">
-                            <span className="rounded-lg bg-[#171412] px-2.5 py-1 font-mono text-xs font-bold text-white">
+                            <span className="rounded-lg bg-[var(--ui-ink)] px-2.5 py-1 font-mono text-[13px] font-bold text-[var(--ui-deep)]">
                               {dc.code}
                             </span>
                             <button
@@ -1318,35 +1289,35 @@ export function AdminConsoleClient({
                                 setCopiedCodeId(dc.id);
                                 setTimeout(() => setCopiedCodeId(null), 1800);
                               }}
-                              className="inline-flex items-center gap-1 text-[11px] font-semibold text-neutral-600 hover:text-black"
+                              className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--ui-muted)] hover:text-[var(--ui-ink)]"
                             >
                               {copiedCodeId === dc.id ? (
-                                <Check className="h-3.5 w-3.5 text-emerald-600" />
+                                <Check className="h-3.5 w-3.5 text-emerald-200" />
                               ) : (
                                 <Copy className="h-3.5 w-3.5" />
                               )}
                               {copiedCodeId === dc.id ? "Copied" : "Copy"}
                             </button>
                             <span
-                              className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                              className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${
                                 is100Free
-                                  ? "bg-emerald-100 text-emerald-800"
-                                  : "bg-amber-100 text-amber-900"
+                                  ? "bg-emerald-400/15 text-emerald-200"
+                                  : "bg-amber-400/15 text-amber-200"
                               }`}
                             >
                               {formatDiscountLabel(dc)}
                               {is100Free ? " · Skips Paystack" : ""}
                             </span>
-                            <span className="rounded-full bg-black/5 px-2.5 py-0.5 text-[11px] font-semibold text-neutral-700">
+                            <span className="rounded-full bg-white/10 px-2.5 py-0.5 text-xs font-semibold text-[var(--ui-muted)]">
                               {formatDiscountScope(dc.applicablePlans)}
                             </span>
                             <span
-                              className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
+                              className={`rounded-full px-2 py-0.5 text-xs font-bold uppercase ${
                                 !dc.isActive
-                                  ? "bg-neutral-200 text-neutral-700"
+                                  ? "bg-[var(--ui-raised)] text-[var(--ui-muted)]"
                                   : expired || maxedOut
-                                  ? "bg-red-100 text-red-700"
-                                  : "bg-emerald-100 text-emerald-800"
+                                  ? "bg-red-400/15 text-red-200"
+                                  : "bg-emerald-400/15 text-emerald-200"
                               }`}
                             >
                               {!dc.isActive
@@ -1359,7 +1330,7 @@ export function AdminConsoleClient({
                             </span>
                           </div>
 
-                          <p className="mt-1.5 text-xs text-neutral-600">
+                          <p className="mt-1.5 text-[13px] text-[var(--ui-muted)]">
                             {dc.description || "No description"} · Used{" "}
                             <strong>
                               {dc.timesUsed}
@@ -1376,19 +1347,14 @@ export function AdminConsoleClient({
                             type="button"
                             disabled={busy}
                             onClick={() => handleToggleDiscountActive(dc)}
-                            className="rounded-full border border-black/15 bg-white px-3.5 py-1.5 text-xs font-bold hover:bg-neutral-100"
+                            className="rounded-full border border-[var(--ui-line)] bg-[var(--ui-panel)] px-3.5 py-1.5 text-[13px] font-bold hover:bg-[var(--ui-raised)]"
                           >
                             {dc.isActive ? "Pause" : "Activate"}
                           </button>
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() => handleDeleteDiscount(dc)}
-                            className="rounded-full border border-red-200 bg-red-50 p-2 text-red-700 hover:bg-red-100"
-                            aria-label={`Delete ${dc.code}`}
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
+                          <HoldToConfirm className="dk-hold" aria-label={`Delete ${dc.code}. Press and hold.`} disabled={busy} onConfirm={() => handleDeleteDiscount(dc)}>
+<Trash2 className="h-3.5 w-3.5" />
+Delete
+</HoldToConfirm>
                         </div>
                       </div>
                     );
@@ -1405,24 +1371,24 @@ export function AdminConsoleClient({
             {/* Upload / Add Song Form */}
             <form
               onSubmit={handleCreateMusicTrack}
-              className="space-y-4 rounded-3xl border border-black/10 bg-white p-6 lg:col-span-5"
+              className="space-y-4 rounded-3xl border border-[var(--ui-line)] bg-[var(--ui-panel)] p-6 lg:col-span-5"
             >
               <div>
                 <h2 className="font-display text-2xl font-semibold">
                   Upload Popular Song
                 </h2>
-                <p className="mt-1 text-xs text-neutral-500">
+                <p className="mt-1 text-[13px] text-[var(--ui-muted)]">
                   Upload curated wedding, birthday, gospel, or Afrobeats tracks so hosts
                   can search, preview, and attach them in one click from their dashboard.
                 </p>
               </div>
 
               <div>
-                <label className="block text-xs font-semibold">
+                <label className="block text-[13px] font-semibold">
                   Audio File (.mp3, .m4a, .wav, .ogg — up to 20MB) *
                 </label>
                 <div className="mt-1.5 flex items-center gap-2">
-                  <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-dashed border-black/25 bg-[#FAF9F7] px-4 py-2.5 text-xs font-bold text-[#171412] transition hover:bg-neutral-100">
+                  <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-dashed border-[var(--ui-line)] bg-[var(--ui-deep)] px-4 py-2.5 text-[13px] font-bold text-[var(--ui-ink)] mk-press hover:bg-[var(--ui-raised)]">
                     <Upload className="h-4 w-4" />
                     {uploadingAudio ? "Uploading audio..." : "Choose Audio File"}
                     <input
@@ -1436,7 +1402,7 @@ export function AdminConsoleClient({
                     />
                   </label>
                   {musicAudioUrl && (
-                    <span className="truncate text-[11px] font-semibold text-emerald-700">
+                    <span className="truncate text-xs font-semibold text-emerald-200">
                       Audio ready ✓
                     </span>
                   )}
@@ -1445,7 +1411,7 @@ export function AdminConsoleClient({
                   value={musicAudioUrl}
                   onChange={(e) => setMusicAudioUrl(e.target.value)}
                   placeholder="Or paste direct .mp3 URL"
-                  className="mt-2 w-full rounded-xl border border-black/15 px-3.5 py-2 font-mono text-xs outline-none focus:border-[#171412]"
+                  className="mt-2 w-full rounded-xl border border-[var(--ui-line)] px-3.5 py-2 font-mono text-[13px] outline-none focus:border-[var(--ui-ink)]"
                 />
                 {musicAudioUrl && (
                   <audio controls src={musicAudioUrl} className="mt-2 h-9 w-full" />
@@ -1454,33 +1420,33 @@ export function AdminConsoleClient({
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold">Song Title *</label>
+                  <label className="block text-[13px] font-semibold">Song Title *</label>
                   <input
                     required
                     value={musicTitle}
                     onChange={(e) => setMusicTitle(e.target.value)}
                     placeholder="Perfect (Acoustic)"
-                    className="mt-1.5 w-full rounded-xl border border-black/15 px-3.5 py-2.5 text-sm outline-none focus:border-[#171412]"
+                    className="mt-1.5 w-full rounded-xl border border-[var(--ui-line)] px-3.5 py-2.5 text-sm outline-none focus:border-[var(--ui-ink)]"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold">Artist</label>
+                  <label className="block text-[13px] font-semibold">Artist</label>
                   <input
                     value={musicArtist}
                     onChange={(e) => setMusicArtist(e.target.value)}
                     placeholder="Artist name"
-                    className="mt-1.5 w-full rounded-xl border border-black/15 px-3.5 py-2.5 text-sm outline-none focus:border-[#171412]"
+                    className="mt-1.5 w-full rounded-xl border border-[var(--ui-line)] px-3.5 py-2.5 text-sm outline-none focus:border-[var(--ui-ink)]"
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold">Category</label>
+                  <label className="block text-[13px] font-semibold">Category</label>
                   <select
                     value={musicCategory}
                     onChange={(e) => setMusicCategory(e.target.value)}
-                    className="mt-1.5 w-full rounded-xl border border-black/15 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-[#171412]"
+                    className="mt-1.5 w-full rounded-xl border border-[var(--ui-line)] bg-[var(--ui-panel)] px-3.5 py-2.5 text-sm outline-none focus:border-[var(--ui-ink)]"
                   >
                     {MUSIC_CATEGORIES.map((cat) => (
                       <option key={cat} value={cat}>
@@ -1490,20 +1456,20 @@ export function AdminConsoleClient({
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold">
+                  <label className="block text-[13px] font-semibold">
                     Duration (optional)
                   </label>
                   <input
                     value={musicDuration}
                     onChange={(e) => setMusicDuration(e.target.value)}
                     placeholder="3:45"
-                    className="mt-1.5 w-full rounded-xl border border-black/15 px-3.5 py-2.5 text-sm outline-none focus:border-[#171412]"
+                    className="mt-1.5 w-full rounded-xl border border-[var(--ui-line)] px-3.5 py-2.5 text-sm outline-none focus:border-[var(--ui-ink)]"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-semibold">
+                <label className="block text-[13px] font-semibold">
                   Popularity rank in this category (1 = most popular)
                 </label>
                 <input
@@ -1512,67 +1478,63 @@ export function AdminConsoleClient({
                   value={musicPopularity}
                   onChange={(e) => setMusicPopularity(e.target.value)}
                   placeholder="1"
-                  className="mt-1.5 w-full rounded-xl border border-black/15 px-3.5 py-2.5 text-sm outline-none focus:border-[#171412]"
+                  className="mt-1.5 w-full rounded-xl border border-[var(--ui-line)] px-3.5 py-2.5 text-sm outline-none focus:border-[var(--ui-ink)]"
                 />
-                <p className="mt-1 text-[11px] text-black/55">
+                <p className="mt-1 text-xs text-[var(--ui-ink)]">
                   Basic events get the #1 song in each category, Popular gets the top 3, and Grand gets every song.
                   The top song is played by default on new events.
                 </p>
               </div>
 
               <div>
-                <label className="block text-xs font-semibold">
+                <label className="block text-[13px] font-semibold">
                   Search Tags / Mood (comma separated)
                 </label>
                 <input
                   value={musicMoodTags}
                   onChange={(e) => setMusicMoodTags(e.target.value)}
                   placeholder="first dance, entrance, love, owambe"
-                  className="mt-1.5 w-full rounded-xl border border-black/15 px-3.5 py-2.5 text-sm outline-none focus:border-[#171412]"
+                  className="mt-1.5 w-full rounded-xl border border-[var(--ui-line)] px-3.5 py-2.5 text-sm outline-none focus:border-[var(--ui-ink)]"
                 />
               </div>
 
               {musicFormError && (
-                <p className="rounded-xl bg-red-50 px-3 py-2 text-xs font-semibold text-red-700">
+                <p className="rounded-xl bg-red-400/15 px-3 py-2 text-[13px] font-semibold text-red-200">
                   {musicFormError}
                 </p>
               )}
 
-              <button
-                type="submit"
-                disabled={busy || uploadingAudio}
-                className="flex w-full items-center justify-center gap-2 rounded-full bg-[#171412] px-5 py-3 text-xs font-bold text-white transition hover:bg-neutral-800 disabled:opacity-60"
-              >
+              <ProgressButton type="submit" busy={busy || uploadingAudio} className="dk-btn w-full">
                 <Music className="h-4 w-4" />
-                {busy ? "Saving Song..." : "Add Song to Library"}
-              </button>
+                Add Song to Library
+              </ProgressButton>
             </form>
 
             {/* Uploaded Songs Library */}
-            <div className="rounded-3xl border border-black/10 bg-white p-6 lg:col-span-7">
+            <div className="rounded-3xl border border-[var(--ui-line)] bg-[var(--ui-panel)] p-6 lg:col-span-7">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <h2 className="font-display text-2xl font-semibold">
                     Story Music Library ({storyMusic.length})
                   </h2>
-                  <p className="mt-0.5 text-xs text-neutral-500">
+                  <p className="mt-0.5 text-[13px] text-[var(--ui-muted)]">
                     Active songs appear immediately in every host&apos;s searchable Music
                     Library.
                   </p>
                 </div>
                 <div className="relative">
-                  <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-neutral-400" />
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--ui-muted)]" />
                   <input
                     value={musicSearch}
                     onChange={(e) => setMusicSearch(e.target.value)}
                     placeholder="Filter songs..."
-                    className="rounded-full border border-black/15 py-1.5 pl-8 pr-3.5 text-xs outline-none focus:border-[#171412]"
+                    className="rounded-full border border-[var(--ui-line)] py-1.5 pl-8 pr-3.5 text-[13px] outline-none focus:border-[var(--ui-ink)]"
                   />
                 </div>
               </div>
 
               {storyMusic.length === 0 ? (
-                <div className="mt-6 rounded-2xl border border-dashed border-black/15 p-8 text-center text-sm text-neutral-500">
+                <div className="mt-6 rounded-2xl border border-dashed border-[var(--ui-line)] p-8 text-center text-sm text-[var(--ui-muted)]">
                   No songs in the library yet. Upload popular wedding, birthday, or gospel
                   tracks on the left so hosts can search and attach them easily.
                 </div>
@@ -1592,32 +1554,32 @@ export function AdminConsoleClient({
                     .map((track) => (
                       <div
                         key={track.id}
-                        className="rounded-2xl border border-black/10 bg-[#FAF9F7] p-4"
+                        className="rounded-2xl border border-[var(--ui-line)] bg-[var(--ui-deep)] p-4"
                       >
                         <div className="flex flex-wrap items-start justify-between gap-3">
                           <div>
                             <div className="flex flex-wrap items-center gap-2">
-                              <span className="text-sm font-bold text-[#171412]">
+                              <span className="text-sm font-bold text-[var(--ui-ink)]">
                                 {track.title}
                               </span>
                               {track.artist && (
-                                <span className="text-xs text-neutral-600">
+                                <span className="text-[13px] text-[var(--ui-muted)]">
                                   by {track.artist}
                                 </span>
                               )}
-                              <span className="rounded-full bg-black/5 px-2.5 py-0.5 text-[10px] font-bold text-neutral-700">
+                              <span className="rounded-full bg-white/10 px-2.5 py-0.5 text-xs font-bold text-[var(--ui-muted)]">
                                 {track.category}
                               </span>
                               {track.durationLabel && (
-                                <span className="font-mono text-[10px] text-neutral-500">
+                                <span className="font-mono text-xs text-[var(--ui-muted)]">
                                   {track.durationLabel}
                                 </span>
                               )}
                               <span
-                                className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
+                                className={`rounded-full px-2 py-0.5 text-xs font-bold uppercase ${
                                   track.isActive
-                                    ? "bg-emerald-100 text-emerald-800"
-                                    : "bg-neutral-200 text-neutral-700"
+                                    ? "bg-emerald-400/15 text-emerald-200"
+                                    : "bg-[var(--ui-raised)] text-[var(--ui-muted)]"
                                 }`}
                               >
                                 {track.isActive ? "Active" : "Hidden"}
@@ -1628,7 +1590,7 @@ export function AdminConsoleClient({
                                 {track.moodTags.map((tag) => (
                                   <span
                                     key={tag}
-                                    className="rounded-full bg-white px-2 py-0.5 text-[10px] text-neutral-500"
+                                    className="rounded-full bg-[var(--ui-panel)] px-2 py-0.5 text-xs text-[var(--ui-muted)]"
                                   >
                                     #{tag}
                                   </span>
@@ -1642,19 +1604,14 @@ export function AdminConsoleClient({
                               type="button"
                               disabled={busy}
                               onClick={() => handleToggleMusicActive(track)}
-                              className="rounded-full border border-black/15 bg-white px-3 py-1.5 text-xs font-bold hover:bg-neutral-100"
+                              className="rounded-full border border-[var(--ui-line)] bg-[var(--ui-panel)] px-3 py-1.5 text-[13px] font-bold hover:bg-[var(--ui-raised)]"
                             >
                               {track.isActive ? "Hide" : "Publish"}
                             </button>
-                            <button
-                              type="button"
-                              disabled={busy}
-                              onClick={() => handleDeleteMusicTrack(track)}
-                              className="rounded-full border border-red-200 bg-red-50 p-2 text-red-700 hover:bg-red-100"
-                              aria-label={`Delete ${track.title}`}
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </button>
+                            <HoldToConfirm className="dk-hold" aria-label={`Delete ${track.title}. Press and hold.`} disabled={busy} onConfirm={() => handleDeleteMusicTrack(track)}>
+<Trash2 className="h-3.5 w-3.5" />
+Delete
+</HoldToConfirm>
                           </div>
                         </div>
 
@@ -1678,11 +1635,11 @@ export function AdminConsoleClient({
             {/* Add New Admin Form */}
             <form
               onSubmit={handleAddAdmin}
-              className="space-y-4 rounded-3xl border border-black/10 bg-white p-6 lg:col-span-5"
+              className="space-y-4 rounded-3xl border border-[var(--ui-line)] bg-[var(--ui-panel)] p-6 lg:col-span-5"
             >
               <div>
                 <h2 className="font-display text-2xl font-semibold">Add New Admin</h2>
-                <p className="mt-1 text-xs text-neutral-500">
+                <p className="mt-1 text-[13px] text-[var(--ui-muted)]">
                   Create a new admin account with a password so they can sign in at{" "}
                   <span className="font-mono">/admin/login</span> immediately, or leave
                   password blank to promote an existing user.
@@ -1690,30 +1647,30 @@ export function AdminConsoleClient({
               </div>
 
               <div>
-                <label className="block text-xs font-semibold">Full Name *</label>
+                <label className="block text-[13px] font-semibold">Full Name *</label>
                 <input
                   required
                   value={adminFullName}
                   onChange={(e) => setAdminFullName(e.target.value)}
                   placeholder="Operations Manager"
-                  className="mt-1.5 w-full rounded-xl border border-black/15 px-3.5 py-2.5 text-sm outline-none focus:border-[#171412]"
+                  className="mt-1.5 w-full rounded-xl border border-[var(--ui-line)] px-3.5 py-2.5 text-sm outline-none focus:border-[var(--ui-ink)]"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold">Admin Email *</label>
+                <label className="block text-[13px] font-semibold">Admin Email *</label>
                 <input
                   type="email"
                   required
                   value={adminEmail}
                   onChange={(e) => setAdminEmail(e.target.value)}
                   placeholder="partner@eventic.ng"
-                  className="mt-1.5 w-full rounded-xl border border-black/15 px-3.5 py-2.5 text-sm outline-none focus:border-[#171412]"
+                  className="mt-1.5 w-full rounded-xl border border-[var(--ui-line)] px-3.5 py-2.5 text-sm outline-none focus:border-[var(--ui-ink)]"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold">Admin Role</label>
+                <label className="block text-[13px] font-semibold">Admin Role</label>
                 <div className="mt-1.5 grid grid-cols-2 gap-2">
                   {(
                     [
@@ -1725,10 +1682,10 @@ export function AdminConsoleClient({
                       key={level}
                       type="button"
                       onClick={() => setAdminRoleLevel(level)}
-                      className={`rounded-xl border py-2 text-xs font-bold transition ${
+                      className={`rounded-xl border py-2 text-[13px] font-bold mk-press ${
                         adminRoleLevel === level
-                          ? "border-[#171412] bg-[#171412] text-white"
-                          : "border-black/15 text-neutral-700 hover:bg-neutral-50"
+                          ? "border-[var(--ui-ink)] bg-[var(--ui-ink)] text-[var(--ui-deep)]"
+                          : "border-[var(--ui-line)] text-[var(--ui-muted)] hover:bg-[var(--ui-raised)]"
                       }`}
                     >
                       {label}
@@ -1738,9 +1695,9 @@ export function AdminConsoleClient({
               </div>
 
               <div>
-                <label className="block text-xs font-semibold">
+                <label className="block text-[13px] font-semibold">
                   Initial Password{" "}
-                  <span className="font-normal text-neutral-500">
+                  <span className="font-normal text-[var(--ui-muted)]">
                     (required for new accounts; optional to promote existing user)
                   </span>
                 </label>
@@ -1751,13 +1708,13 @@ export function AdminConsoleClient({
                     value={adminPassword}
                     onChange={(e) => setAdminPassword(e.target.value)}
                     placeholder="At least 6 characters"
-                    className="w-full rounded-xl border border-black/15 px-3.5 py-2.5 pr-11 text-sm outline-none focus:border-[#171412]"
+                    className="w-full rounded-xl border border-[var(--ui-line)] px-3.5 py-2.5 pr-11 text-sm outline-none focus:border-[var(--ui-ink)]"
                   />
                   <button
                     type="button"
                     onClick={() => setShowAdminPassword((v) => !v)}
                     aria-label={showAdminPassword ? "Hide password" : "Show password"}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 rounded-lg p-1 text-neutral-500 hover:bg-neutral-100 hover:text-neutral-900"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 rounded-lg p-1 text-[var(--ui-muted)] hover:bg-[var(--ui-raised)] hover:text-[var(--ui-ink)]"
                   >
                     {showAdminPassword ? (
                       <EyeOff className="h-4 w-4" />
@@ -1769,29 +1726,25 @@ export function AdminConsoleClient({
               </div>
 
               {adminFormError && (
-                <p className="rounded-xl bg-red-50 px-3 py-2 text-xs font-semibold text-red-700">
+                <p className="rounded-xl bg-red-400/15 px-3 py-2 text-[13px] font-semibold text-red-200">
                   {adminFormError}
                 </p>
               )}
 
-              <button
-                type="submit"
-                disabled={busy}
-                className="flex w-full items-center justify-center gap-2 rounded-full bg-[#171412] px-5 py-3 text-xs font-bold text-white transition hover:bg-neutral-800 disabled:opacity-60"
-              >
+              <ProgressButton type="submit" busy={busy} className="dk-btn w-full">
                 <Plus className="h-4 w-4" />
-                {busy ? "Saving..." : "Add Admin Account"}
-              </button>
+                Add Admin Account
+              </ProgressButton>
             </form>
 
             {/* Authorized Administrators List */}
-            <div className="rounded-3xl border border-black/10 bg-white p-6 lg:col-span-7">
+            <div className="rounded-3xl border border-[var(--ui-line)] bg-[var(--ui-panel)] p-6 lg:col-span-7">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h2 className="font-display text-2xl font-semibold">
                     Authorized Admins ({admins.length})
                   </h2>
-                  <p className="mt-0.5 text-xs text-neutral-500">
+                  <p className="mt-0.5 text-[13px] text-[var(--ui-muted)]">
                     Synced with Supabase Auth &amp;{" "}
                     <span className="font-mono">admin_accounts</span>. Every admin signs in
                     at <span className="font-mono">/admin/login</span> and can reset their
@@ -1804,18 +1757,18 @@ export function AdminConsoleClient({
                 {admins.map((adm) => (
                   <div
                     key={adm.id}
-                    className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-black/10 bg-[#FAF9F7] p-4"
+                    className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[var(--ui-line)] bg-[var(--ui-deep)] p-4"
                   >
                     <div>
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-sm font-bold text-[#171412]">
+                        <span className="text-sm font-bold text-[var(--ui-ink)]">
                           {adm.fullName}
                         </span>
                         <span
-                          className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase ${
+                          className={`rounded-full px-2.5 py-0.5 text-xs font-bold uppercase ${
                             adm.roleLevel === "super_admin"
-                              ? "bg-[#171412] text-white"
-                              : "bg-black/5 text-neutral-700"
+                              ? "bg-[var(--ui-ink)] text-[var(--ui-deep)]"
+                              : "bg-white/10 text-[var(--ui-muted)]"
                           }`}
                         >
                           {adm.isDefault
@@ -1825,19 +1778,19 @@ export function AdminConsoleClient({
                             : "Admin"}
                         </span>
                         <span
-                          className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
+                          className={`rounded-full px-2 py-0.5 text-xs font-bold uppercase ${
                             adm.status === "active"
-                              ? "bg-emerald-100 text-emerald-800"
-                              : "bg-red-100 text-red-700"
+                              ? "bg-emerald-400/15 text-emerald-200"
+                              : "bg-red-400/15 text-red-200"
                           }`}
                         >
                           {adm.status}
                         </span>
                       </div>
-                      <p className="mt-1 font-mono text-xs text-neutral-600">
+                      <p className="mt-1 font-mono text-[13px] text-[var(--ui-muted)]">
                         {adm.email}
                       </p>
-                      <p className="mt-0.5 text-[11px] text-neutral-500">
+                      <p className="mt-0.5 text-xs text-[var(--ui-muted)]">
                         Added by {adm.addedByEmail || "system"} ·{" "}
                         {new Date(adm.createdAt).toLocaleDateString()}
                       </p>
@@ -1845,7 +1798,7 @@ export function AdminConsoleClient({
 
                     <div className="flex items-center gap-2">
                       {adm.isDefault ? (
-                        <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-[11px] font-bold text-emerald-800">
+                        <span className="inline-flex items-center gap-1 rounded-full border border-emerald-300/40 bg-emerald-400/15 px-3 py-1.5 text-xs font-bold text-emerald-200">
                           <Lock className="h-3 w-3" />
                           Protected
                         </span>
@@ -1855,19 +1808,14 @@ export function AdminConsoleClient({
                             type="button"
                             disabled={busy}
                             onClick={() => handleToggleAdminStatus(adm)}
-                            className="rounded-full border border-black/15 bg-white px-3.5 py-1.5 text-xs font-bold hover:bg-neutral-100"
+                            className="rounded-full border border-[var(--ui-line)] bg-[var(--ui-panel)] px-3.5 py-1.5 text-[13px] font-bold hover:bg-[var(--ui-raised)]"
                           >
                             {adm.status === "active" ? "Revoke" : "Reactivate"}
                           </button>
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() => handleRemoveAdmin(adm)}
-                            className="rounded-full border border-red-200 bg-red-50 p-2 text-red-700 hover:bg-red-100"
-                            aria-label={`Remove ${adm.email}`}
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
+                          <HoldToConfirm className="dk-hold" aria-label={`Remove ${adm.email}. Press and hold.`} disabled={busy} onConfirm={() => handleRemoveAdmin(adm)}>
+<Trash2 className="h-3.5 w-3.5" />
+Delete
+</HoldToConfirm>
                         </>
                       )}
                     </div>
@@ -1881,19 +1829,19 @@ export function AdminConsoleClient({
         {/* ================= TAB 5: GENERAL SETTINGS ================= */}
         {tab === "settings" && (
           <form onSubmit={handleSaveSettings} className="mt-6 grid gap-6 lg:grid-cols-12">
-            <div className="space-y-6 rounded-2xl border border-black/10 bg-white p-6 lg:col-span-8">
+            <div className="space-y-6 rounded-2xl border border-[var(--ui-line)] bg-[var(--ui-panel)] p-6 lg:col-span-8">
               <div>
                 <h2 className="font-display text-xl font-semibold">
                   General Platform Settings
                 </h2>
-                <p className="mt-1 text-xs text-neutral-500">
+                <p className="mt-1 text-[13px] text-[var(--ui-muted)]">
                   Changes apply across pricing, new host signups, and default event theming.
                 </p>
               </div>
 
               <div className="grid gap-4 sm:grid-cols-2">
                 <div>
-                  <label className="text-xs font-bold text-neutral-700">
+                  <label className="text-[13px] font-bold text-[var(--ui-muted)]">
                     Platform Name
                   </label>
                   <input
@@ -1901,11 +1849,11 @@ export function AdminConsoleClient({
                     onChange={(e) =>
                       setSettings({ ...settings, platformName: e.target.value })
                     }
-                    className="mt-1 w-full rounded-xl border border-black/15 px-3.5 py-2.5 text-sm"
+                    className="mt-1 w-full rounded-xl border border-[var(--ui-line)] px-3.5 py-2.5 text-sm"
                   />
                 </div>
                 <div>
-                  <label className="text-xs font-bold text-neutral-700">
+                  <label className="text-[13px] font-bold text-[var(--ui-muted)]">
                     Support Email
                   </label>
                   <input
@@ -1914,11 +1862,11 @@ export function AdminConsoleClient({
                     onChange={(e) =>
                       setSettings({ ...settings, supportEmail: e.target.value })
                     }
-                    className="mt-1 w-full rounded-xl border border-black/15 px-3.5 py-2.5 text-sm"
+                    className="mt-1 w-full rounded-xl border border-[var(--ui-line)] px-3.5 py-2.5 text-sm"
                   />
                 </div>
                 <div>
-                  <label className="text-xs font-bold text-neutral-700">
+                  <label className="text-[13px] font-bold text-[var(--ui-muted)]">
                     Support WhatsApp
                   </label>
                   <input
@@ -1926,11 +1874,11 @@ export function AdminConsoleClient({
                     onChange={(e) =>
                       setSettings({ ...settings, supportWhatsapp: e.target.value })
                     }
-                    className="mt-1 w-full rounded-xl border border-black/15 px-3.5 py-2.5 text-sm"
+                    className="mt-1 w-full rounded-xl border border-[var(--ui-line)] px-3.5 py-2.5 text-sm"
                   />
                 </div>
                 <div>
-                  <label className="text-xs font-bold text-neutral-700">
+                  <label className="text-[13px] font-bold text-[var(--ui-muted)]">
                     Platform Cut on Guest Gifts (%, 0 = Celebrant keeps 100%)
                   </label>
                   <input
@@ -1945,18 +1893,18 @@ export function AdminConsoleClient({
                         paystackFeePercent: Number(e.target.value) || 0,
                       })
                     }
-                    className="mt-1 w-full rounded-xl border border-black/15 px-3.5 py-2.5 text-sm"
+                    className="mt-1 w-full rounded-xl border border-[var(--ui-line)] px-3.5 py-2.5 text-sm"
                   />
                 </div>
               </div>
 
-              <div className="border-t border-black/10 pt-5">
-                <h3 className="text-xs font-bold uppercase tracking-wider text-neutral-500">
+              <div className="border-t border-[var(--ui-line)] pt-5">
+                <h3 className="text-[13px] font-bold text-[var(--ui-muted)]">
                   One-Time Event Package Pricing (₦)
                 </h3>
                 <div className="mt-3 grid gap-4 sm:grid-cols-3">
                   <div>
-                    <label className="text-xs font-bold">Basic</label>
+                    <label className="text-[13px] font-bold">Basic</label>
                     <input
                       type="number"
                       value={settings.celebrationPriceNgn}
@@ -1966,11 +1914,11 @@ export function AdminConsoleClient({
                           celebrationPriceNgn: Number(e.target.value) || 0,
                         })
                       }
-                      className="mt-1 w-full rounded-xl border border-black/15 px-3.5 py-2.5 text-sm font-semibold"
+                      className="mt-1 w-full rounded-xl border border-[var(--ui-line)] px-3.5 py-2.5 text-sm font-semibold"
                     />
                   </div>
                   <div>
-                    <label className="text-xs font-bold">Popular</label>
+                    <label className="text-[13px] font-bold">Popular</label>
                     <input
                       type="number"
                       value={settings.royalPriceNgn}
@@ -1980,11 +1928,11 @@ export function AdminConsoleClient({
                           royalPriceNgn: Number(e.target.value) || 0,
                         })
                       }
-                      className="mt-1 w-full rounded-xl border border-black/15 px-3.5 py-2.5 text-sm font-semibold"
+                      className="mt-1 w-full rounded-xl border border-[var(--ui-line)] px-3.5 py-2.5 text-sm font-semibold"
                     />
                   </div>
                   <div>
-                    <label className="text-xs font-bold">Grand</label>
+                    <label className="text-[13px] font-bold">Grand</label>
                     <input
                       type="number"
                       value={settings.grandPriceNgn}
@@ -1994,95 +1942,73 @@ export function AdminConsoleClient({
                           grandPriceNgn: Number(e.target.value) || 0,
                         })
                       }
-                      className="mt-1 w-full rounded-xl border border-black/15 px-3.5 py-2.5 text-sm font-semibold"
+                      className="mt-1 w-full rounded-xl border border-[var(--ui-line)] px-3.5 py-2.5 text-sm font-semibold"
                     />
                   </div>
                 </div>
               </div>
 
-              <div className="space-y-3 border-t border-black/10 pt-5 text-sm">
+              <div className="space-y-3 border-t border-[var(--ui-line)] pt-5 text-sm">
                 <label className="flex items-center justify-between gap-4">
                   <div>
                     <p className="font-semibold">Allow self-serve host signups</p>
-                    <p className="text-xs text-neutral-500">
+                    <p className="text-[13px] text-[var(--ui-muted)]">
                       Let celebrants pay and create events directly from the checkout page.
                     </p>
                   </div>
-                  <input
-                    type="checkbox"
+                  <SquashToggle
+                    label="Allow public signups"
                     checked={settings.allowPublicSignups}
-                    onChange={(e) =>
-                      setSettings({
-                        ...settings,
-                        allowPublicSignups: e.target.checked,
-                      })
-                    }
-                    className="h-4 w-4 accent-[#171412]"
+                    onChange={(v) => setSettings({ ...settings, allowPublicSignups: v })}
                   />
                 </label>
 
                 <label className="flex items-center justify-between gap-4">
                   <div>
                     <p className="font-semibold">Require admin approval before going live</p>
-                    <p className="text-xs text-neutral-500">
+                    <p className="text-[13px] text-[var(--ui-muted)]">
                       New host signups start as pending and sites stay in draft until you approve them.
                     </p>
                   </div>
-                  <input
-                    type="checkbox"
+                  <SquashToggle
+                    label="Require host approval"
                     checked={settings.requireHostApproval}
-                    onChange={(e) =>
-                      setSettings({
-                        ...settings,
-                        requireHostApproval: e.target.checked,
-                      })
-                    }
-                    className="h-4 w-4 accent-[#171412]"
+                    onChange={(v) => setSettings({ ...settings, requireHostApproval: v })}
                   />
                 </label>
 
                 <label className="flex items-center justify-between gap-4">
                   <div>
                     <p className="font-semibold">Maintenance mode</p>
-                    <p className="text-xs text-neutral-500">
+                    <p className="text-[13px] text-[var(--ui-muted)]">
                       Pause new checkouts while maintaining existing live event pages.
                     </p>
                   </div>
-                  <input
-                    type="checkbox"
+                  <SquashToggle
+                    label="Maintenance mode"
                     checked={settings.maintenanceMode}
-                    onChange={(e) =>
-                      setSettings({
-                        ...settings,
-                        maintenanceMode: e.target.checked,
-                      })
-                    }
-                    className="h-4 w-4 accent-[#171412]"
+                    onChange={(v) => setSettings({ ...settings, maintenanceMode: v })}
                   />
                 </label>
               </div>
 
-              <button
-                type="submit"
-                disabled={busy}
-                className="inline-flex items-center gap-2 rounded-full bg-[#171412] px-6 py-3 text-xs font-bold text-white hover:bg-neutral-800 disabled:opacity-60"
-              >
+              <ProgressButton type="submit" busy={busy} className="dk-btn w-full">
                 <Save className="h-4 w-4" />
-                {busy ? "Saving..." : "Save Platform Settings"}
-              </button>
+                Save Platform Settings
+              </ProgressButton>
             </div>
 
             {/* Default Two-Colour Palette Preview */}
-            <div className="space-y-4 rounded-2xl border border-black/10 bg-white p-6 lg:col-span-4">
+            <div className="space-y-4 rounded-2xl border border-[var(--ui-line)] bg-[var(--ui-panel)] p-6 lg:col-span-4">
               <h3 className="font-display text-lg font-semibold">
                 Default Two-Colour Pair
               </h3>
-              <p className="text-xs text-neutral-500">
+              <p className="text-[13px] text-[var(--ui-muted)]">
                 Starting colours for newly created events before hosts pick their own two colours.
               </p>
 
               <div className="grid grid-cols-2 gap-3">
-                <label className="block rounded-xl border border-black/10 p-3 text-xs">
+                <label className="block rounded-xl border border-[var(--ui-line)] p-3 text-[13px]">
                   <span className="font-bold">Colour 1</span>
                   <div className="mt-2 flex items-center gap-2">
                     <input
@@ -2096,13 +2022,13 @@ export function AdminConsoleClient({
                       }
                       className="h-8 w-10 cursor-pointer rounded border-0 bg-transparent"
                     />
-                    <span className="font-mono text-[11px]">
+                    <span className="font-mono text-xs">
                       {settings.defaultPrimaryColor}
                     </span>
                   </div>
                 </label>
 
-                <label className="block rounded-xl border border-black/10 p-3 text-xs">
+                <label className="block rounded-xl border border-[var(--ui-line)] p-3 text-[13px]">
                   <span className="font-bold">Colour 2</span>
                   <div className="mt-2 flex items-center gap-2">
                     <input
@@ -2116,7 +2042,7 @@ export function AdminConsoleClient({
                       }
                       className="h-8 w-10 cursor-pointer rounded border-0 bg-transparent"
                     />
-                    <span className="font-mono text-[11px]">
+                    <span className="font-mono text-xs">
                       {settings.defaultSecondaryColor}
                     </span>
                   </div>
@@ -2132,7 +2058,7 @@ export function AdminConsoleClient({
                 }}
               >
                 <p
-                  className="text-[10px] font-bold uppercase tracking-widest"
+                  className="text-xs font-bold"
                   style={{ color: previewPalette.accent }}
                 >
                   Derived Theme Preview
@@ -2142,7 +2068,7 @@ export function AdminConsoleClient({
                 </p>
                 <div className="mt-3 flex items-center gap-2">
                   <span
-                    className="inline-flex items-center gap-1 rounded-full px-3 py-1 text-[11px] font-bold"
+                    className="inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-bold"
                     style={{
                       backgroundColor: previewPalette.accent,
                       color: previewPalette.accentOnText,
@@ -2152,10 +2078,10 @@ export function AdminConsoleClient({
                     Primary Button
                   </span>
                   <span
-                    className="rounded-full px-3 py-1 text-[11px] font-bold"
+                    className="rounded-full px-3 py-1 text-xs font-bold"
                     style={{
-                      backgroundColor: previewPalette.secondarySoft,
-                      color: previewPalette.secondaryDeep,
+                      backgroundColor: previewPalette.secondaryDeep,
+                      color: "#fff",
                     }}
                   >
                     Accent Tag

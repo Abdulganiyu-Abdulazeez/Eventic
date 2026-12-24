@@ -1,0 +1,13 @@
+.lt { display: grid; gap: 1.2rem; justify-items: center; }
+.lt-phone { width: min(100%, 440px); }
+.lt-screen { border-radius: 40px; background: var(--ui-deep); box-shadow: 0 50px 90px -40px color-mix(in srgb, var(--ui-rich) 85%, #000), inset 0 0 0 8px var(--ui-deep); padding: 8px; transition: opacity 240ms ease, transform 420ms var(--ease-out); }
+@starting-style { .lt-screen { opacity: 0; transform: scale(0.95) rotate(-2deg); } }
+.lt-screen .tp-art { aspect-ratio: 1 / 1.08; border-radius: 32px; }
+.lt-screen .tp-art .tp-name { font-size: clamp(2.2rem, 13cqi, 3.5rem) !important; max-width: 7.5em; }
+.lt-foot { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.9rem 1rem 0.7rem; font-size: 14px; color: var(--ui-muted); }
+.lt-controls { width: min(100%, 440px); display: grid; gap: 1rem; }
+.lt-tabs { overflow-x: auto; scrollbar-width: none; border-radius: 99px; background: var(--ui-deep); padding: 5px; }
+.lt-tabs .mk-tabs { max-width: none; width: 100%; min-width: max-content; justify-content: space-between; }
+.lt-tabs .mk-tabs-over { justify-content: space-between; }
+.lt-swatch { width: 40px; height: 40px; border-radius: 99px; box-shadow: 0 0 0 3px #f6f1e7, 0 0 0 4px rgb(34 19 12 / 0.16); cursor: pointer; }
+.lt-swatch[aria-checked="true"] { box-shadow: 0 0 0 3px #f6f1e7, 0 0 0 6px #22130c; }

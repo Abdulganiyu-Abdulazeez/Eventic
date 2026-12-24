@@ -10,6 +10,7 @@ import {
 } from "@/lib/store";
 import { toPublicEventBundle } from "@/lib/security";
 import { getAllowedTracks } from "@/lib/music";
+import { sanitizeDesign } from "@/lib/event-design";
 
 const HOST_EDITABLE_FIELDS = [
   "title",
@@ -35,6 +36,7 @@ const HOST_EDITABLE_FIELDS = [
   "secondaryColor",
   "colorSwatches",
   "prayerOrQuote",
+  "design",
   "bankDetails",
   "contacts",
   "rsvpDeadline",
@@ -112,7 +114,7 @@ export async function PATCH(
       if ("bankDetails" in body) {
         if (!isOwner) {
           return NextResponse.json(
-            { error: "Only the main event owner can change payout bank details." },
+            { error: "Only the main event owner can change the account details." },
             { status: 403 }
           );
         }
@@ -195,7 +197,26 @@ export async function PATCH(
       }
     }
 
+    if ("design" in body) {
+      body.design = { ...sanitizeDesign(body.design), oldSlugs: existing.event.design?.oldSlugs };
+    }
+    if ("eventDate" in body && Number.isNaN(Date.parse(String(body.eventDate)))) {
+      return NextResponse.json({ error: "Choose a valid event date and time." }, { status: 400 });
+    }
+
     const updated = await updateEvent(slug, body as Parameters<typeof updateEvent>[1]);
+    if (updated && updated.event.slug !== existing.event.slug) {
+      // Invitations already sent on WhatsApp must keep opening
+      const oldSlugs = [
+        ...new Set([...(existing.event.design?.oldSlugs ?? []), existing.event.slug.toLowerCase()]),
+      ]
+        .filter((x) => x !== updated.event.slug.toLowerCase())
+        .slice(-10);
+      const kept = await updateEvent(updated.event.slug, {
+        design: { ...(updated.event.design ?? {}), oldSlugs },
+      });
+      return NextResponse.json({ bundle: kept ?? updated });
+    }
     return NextResponse.json({ bundle: updated });
   } catch (error) {
     const msg = error instanceof Error ? error.message : "Failed to update event.";

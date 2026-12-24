@@ -10,6 +10,7 @@ import {
 } from "./session";
 import { isSupabaseDatabaseConfigured } from "./supabase/admin";
 import {
+  sbAddDua,
   sbAddEventCoordinator,
   sbAddOrPromoteAdmin,
   sbAddOutfitItem,
@@ -49,6 +50,7 @@ import {
   sbSetAdminStatus,
   sbToggleRsvpCheckIn,
   sbUpdateDiscountCode,
+  sbUpdateDua,
   sbUpdateEvent,
   sbUpdateHost,
   sbUpdatePaymentTransaction,
@@ -68,6 +70,7 @@ import type {
   FullEventBundle,
   GiftItem,
   GiftPledge,
+  GuestDua,
   HostAccount,
   HostSignupStatus,
   OutfitItem,
@@ -669,7 +672,9 @@ export async function getEventBySlug(
       (b) =>
         b.event.slug.toLowerCase() === lower ||
         b.event.hashtag.replace(/^#+/, "").toLowerCase() === lower
-    ) ?? null
+    ) ??
+    db.events.find((b) => b.event.design?.oldSlugs?.includes(lower)) ??
+    null
   );
 }
 
@@ -785,12 +790,8 @@ export async function createEvent(input: {
         : "Celebration"),
     celebrantNames: input.celebrantNames.trim(),
     tagline: input.city.trim(),
-    heroImageUrl:
-      input.eventType === "birthday"
-        ? "https://images.unsplash.com/photo-1530103862676-de8c9debad1d?auto=format&fit=crop&w=1600&q=80"
-        : "https://images.unsplash.com/photo-1519741497674-611481863552?auto=format&fit=crop&w=1600&q=80",
-    venueImageUrl:
-      "https://images.unsplash.com/photo-1519167758481-83f550bb49b3?auto=format&fit=crop&w=1600&q=80",
+    heroImageUrl: undefined,
+    venueImageUrl: undefined,
     eventDate: input.eventDate,
     eventEndTime: input.eventEndTime || "6:00 PM",
     city: input.city.trim(),
@@ -1061,6 +1062,50 @@ export async function updateEvent(
   return db.events[idx];
 }
 
+export async function addDua(
+  slug: string,
+  input: { guestName: string; message: string; isAnonymous: boolean }
+): Promise<GuestDua | null> {
+  if (isSupabaseDatabaseConfigured()) {
+    const remote = await sbAddDua(slug, input);
+    if (remote) return remote;
+  }
+  const db = await readLocalDb();
+  const bundle = db.events.find((b) => b.event.slug.toLowerCase() === slug.toLowerCase());
+  if (!bundle) return null;
+  const dua: GuestDua = {
+    id: makeId("dua"),
+    eventId: bundle.event.id,
+    ...input,
+    isHidden: false,
+    ameenCount: 0,
+    createdAt: new Date().toISOString(),
+  };
+  bundle.duas = [dua, ...(bundle.duas ?? [])];
+  await writeLocalDb(db);
+  return dua;
+}
+
+export async function updateDua(
+  slug: string,
+  duaId: string,
+  action: "ameen" | "hide" | "show" | "delete"
+): Promise<GuestDua | null> {
+  if (isSupabaseDatabaseConfigured()) {
+    const remote = await sbUpdateDua(slug, duaId, action);
+    if (remote) return remote;
+  }
+  const db = await readLocalDb();
+  const bundle = db.events.find((b) => b.event.slug.toLowerCase() === slug.toLowerCase());
+  const target = bundle?.duas?.find((d) => d.id === duaId);
+  if (!bundle || !target) return null;
+  if (action === "delete") bundle.duas = bundle.duas?.filter((d) => d.id !== duaId);
+  else if (action === "ameen") target.ameenCount += 1;
+  else target.isHidden = action === "hide";
+  await writeLocalDb(db);
+  return target;
+}
+
 export async function addRsvp(
   slug: string,
   input: {
@@ -1156,8 +1201,7 @@ export async function addWishlistGift(
     category: input.category?.trim() || "Wishlist",
     estimatedPriceNgn: Math.max(0, Number(input.estimatedPriceNgn) || 0),
     imageUrl:
-      input.imageUrl.trim() ||
-      "https://images.unsplash.com/photo-1549465220-1a8b9238cd48?auto=format&fit=crop&w=900&q=80",
+      input.imageUrl.trim() || "",
     storeUrl: input.storeUrl?.trim(),
     quantityNeeded: Math.max(1, Number(input.quantityNeeded) || 1),
     quantityPledged: 0,
@@ -1287,8 +1331,7 @@ export async function createGiftPledge(
       category: "Guest Gift",
       estimatedPriceNgn: Math.max(0, Number(input.amountNgn) || 0),
       imageUrl:
-        input.customItemImageUrl?.trim() ||
-        "https://images.unsplash.com/photo-1513885535751-8b9238bd345a?auto=format&fit=crop&w=900&q=80",
+        input.customItemImageUrl?.trim() || "",
       quantityNeeded: 1,
       quantityPledged: 1,
       isCustomGuestGift: true,
@@ -1413,8 +1456,7 @@ export async function addOutfitItem(
     audienceTag: input.audienceTag?.trim() || "All Guests",
     priceNgn: Math.max(0, Number(input.priceNgn) || 0),
     imageUrl:
-      input.imageUrl.trim() ||
-      "https://images.unsplash.com/photo-1558769132-cb1aea458c5e?auto=format&fit=crop&w=900&q=80",
+      input.imageUrl.trim() || "",
     availableSizes:
       input.availableSizes.length > 0 ? input.availableSizes : ["Standard"],
     stockQuantity: Math.max(1, Number(input.stockQuantity) || 50),
