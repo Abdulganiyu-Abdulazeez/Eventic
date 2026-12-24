@@ -236,7 +236,12 @@ export function DesignStudio({
           />
         </div>
 
-        <h3 className="mt-7 text-base font-bold">Shown at the top, from you</h3>
+        <h3 className="mt-7 text-base font-bold">{`${copy.title} for guests to recite`}</h3>
+        <p className="mt-1 text-sm text-[var(--ui-muted)]">
+          {draft.enableDuas
+            ? `Your page always has five. Add your own here and they come first; we fill the rest with ${copy.many} that suit your event.`
+            : `Guests see only the ones you add here while the wall is closed.`}
+        </p>
         <div className="mt-3 grid gap-3 lg:grid-cols-2">
           {draft.prayers.map((p, i) => (
             <div key={p.id} className="dk-well space-y-3 p-4">

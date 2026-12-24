@@ -201,6 +201,17 @@ export async function PATCH(
     if ("design" in body) {
       body.design = { ...sanitizeDesign(body.design), oldSlugs: existing.event.design?.oldSlugs };
     }
+    if (body.prayerOrQuote && typeof body.prayerOrQuote === "object") {
+      const note = body.prayerOrQuote as Record<string, unknown>;
+      const line = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
+      body.prayerOrQuote = {
+        eyebrow: line(note.eyebrow, 80) || "Welcome",
+        text: line(note.text, 600),
+        day: line(note.day, 600) || undefined,
+        after: line(note.after, 600) || undefined,
+        source: line(note.source, 120) || undefined,
+      };
+    }
     // The colours guests are asked to wear follow the event's two colours
     if ((body.primaryColor || body.secondaryColor) && !body.colorSwatches) {
       const now = existing.event;

@@ -68,6 +68,7 @@ import { GiftCatalogPicker } from "@/components/dashboard/GiftCatalogPicker";
 import { MUSIC_CATEGORIES, getAllowedTracks, getPreferredCategories } from "@/lib/music";
 import { TierLockCard } from "@/components/dashboard/TierLockCard";
 import { AddSheet, GiftShelf, GuestsTab, OutfitRack } from "@/components/dashboard/WorkTabs";
+import { MOMENT_WORDS, ownWords, type Moment } from "@/lib/event-moment";
 import { announceColours } from "@/lib/colour-channel";
 import { TemplateArt, TemplateFonts } from "@/components/dashboard/TemplatePreview";
 import { DesignStudio } from "@/components/dashboard/DesignStudio";
@@ -116,6 +117,12 @@ function to12h(value: string): string {
   const [h, m] = value.split(":").map(Number);
   return `${h % 12 || 12}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
 }
+
+const MOMENT_BOXES: Array<{ id: Moment; label: string }> = [
+  { id: "before", label: "Before the event" },
+  { id: "day", label: "On the event day" },
+  { id: "after", label: "After the event" },
+];
 
 export function EventDashboardClient({
   initialBundle,
@@ -640,10 +647,7 @@ export function EventDashboardClient({
       showToast("Background music removed from your event site.");
     }
   }
-  const [quoteEyebrow, setQuoteEyebrow] = useState(
-    bundle.event.prayerOrQuote?.eyebrow || "Welcome Note"
-  );
-  const [quoteText, setQuoteText] = useState(bundle.event.prayerOrQuote?.text || "");
+  const [words, setWords] = useState(() => ownWords(bundle.event));
   const [quoteSource, setQuoteSource] = useState(
     bundle.event.prayerOrQuote?.source || ""
   );
@@ -794,13 +798,13 @@ export function EventDashboardClient({
     enableContacts,
     venueImageUrl,
     audioUrl: audioUrl || undefined,
-    prayerOrQuote: quoteText.trim()
-      ? {
-          eyebrow: quoteEyebrow.trim() || "Note",
-          text: quoteText.trim(),
-          source: quoteSource.trim() || undefined,
-        }
-      : undefined,
+    prayerOrQuote: {
+      eyebrow: bundle.event.prayerOrQuote?.eyebrow || "Welcome",
+      text: words.before.trim(),
+      day: words.day.trim() || undefined,
+      after: words.after.trim() || undefined,
+      source: quoteSource.trim() || undefined,
+    },
     contacts: contacts.filter((c) => c.name.trim() && c.phone.trim()),
     ...(isOwner && {
       bankDetails: {
@@ -1915,43 +1919,48 @@ export function EventDashboardClient({
                   </div>
                 </div>
 
-                <div>
-                  <label className="text-[13px] font-bold" style={{ color: palette.muted }}>
-                    Welcome / Blessing Heading
+                <div className="space-y-4 sm:col-span-2">
+                  <div>
+                    <h3 className="font-bold">Your message to guests</h3>
+                    <p className="mt-1 text-sm text-[var(--ui-muted)]">
+                      It changes by itself on the event day, and again the day after. Leave a box empty to use our words.
+                    </p>
+                  </div>
+                  {MOMENT_BOXES.map(({ id, label }) => (
+                    <div key={id}>
+                      <div className="flex items-baseline justify-between gap-3">
+                        <label htmlFor={`words-${id}`} className="text-sm font-bold">
+                          {label}
+                        </label>
+                        {bundle.event.isPublished && (
+                          <a href={`/${bundle.event.slug}?when=${id}#welcome`} target="_blank" rel="noreferrer" className="dk-link text-sm">
+                            See it
+                          </a>
+                        )}
+                      </div>
+                      <textarea
+                        id={`words-${id}`}
+                        rows={2}
+                        maxLength={300}
+                        value={words[id]}
+                        onChange={(e) => setWords({ ...words, [id]: e.target.value })}
+                        placeholder={(MOMENT_WORDS[eventType] ?? MOMENT_WORDS.other)[id]}
+                        className="mt-1 w-full rounded-xl border px-3.5 py-2.5 text-[15px]"
+                        style={{ borderColor: palette.border }}
+                      />
+                    </div>
+                  ))}
+                  <label className="block text-sm font-bold">
+                    Who the first message is from (optional)
+                    <input
+                      value={quoteSource}
+                      maxLength={120}
+                      onChange={(e) => setQuoteSource(e.target.value)}
+                      placeholder={celebrantNames}
+                      className="mt-1 w-full rounded-xl border px-3.5 py-2.5 text-[15px] font-normal"
+                      style={{ borderColor: palette.border }}
+                    />
                   </label>
-                  <input
-                    value={quoteEyebrow}
-                    onChange={(e) => setQuoteEyebrow(e.target.value)}
-                    placeholder="From Both Families"
-                    className="mt-1 w-full rounded-xl border px-3.5 py-2 text-[13px]"
-                    style={{ borderColor: palette.border }}
-                  />
-                </div>
-
-                <div>
-                  <label className="text-[13px] font-bold" style={{ color: palette.muted }}>
-                    Attribution
-                  </label>
-                  <input
-                    value={quoteSource}
-                    onChange={(e) => setQuoteSource(e.target.value)}
-                    placeholder="Okafor & Adeyemi Families"
-                    className="mt-1 w-full rounded-xl border px-3.5 py-2 text-[13px]"
-                    style={{ borderColor: palette.border }}
-                  />
-                </div>
-
-                <div className="sm:col-span-2">
-                  <label className="text-[13px] font-bold" style={{ color: palette.muted }}>
-                    Welcome Note / Prayer Text
-                  </label>
-                  <textarea
-                    rows={2}
-                    value={quoteText}
-                    onChange={(e) => setQuoteText(e.target.value)}
-                    className="mt-1 w-full rounded-xl border px-3.5 py-2 text-[13px]"
-                    style={{ borderColor: palette.border }}
-                  />
                 </div>
               </div>
             </div>
