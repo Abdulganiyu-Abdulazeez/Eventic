@@ -4,13 +4,15 @@ import {
   CalendarCheck2,
   Check,
   Gift,
-  Landmark,
+  HandHeart,
   MapPin,
   Palette,
   Shirt,
 } from "lucide-react";
 import { formatNgn, getPricingPlans } from "@/lib/types";
 import { getPlatformSettings } from "@/lib/store";
+import { Magnetic } from "@/components/motion/kit";
+import { DuaSample, TemplateTheatre } from "@/components/landing/TemplateTheatre";
 
 export const dynamic = "force-dynamic";
 
@@ -33,13 +35,13 @@ export default async function HomePage() {
           </Link>
 
           <nav className="hidden items-center gap-8 text-sm font-medium text-[#6B4A38] md:flex">
-            <a href="#how-it-works" className="transition hover:text-[#22130C]">
+            <a href="#how-it-works" className="hover:text-[#22130C]">
               How It Works
             </a>
-            <a href="#demos" className="transition hover:text-[#22130C]">
+            <a href="#demos" className="hover:text-[#22130C]">
               Live Demos
             </a>
-            <a href="#pricing" className="transition hover:text-[#22130C]">
+            <a href="#pricing" className="hover:text-[#22130C]">
               Pricing
             </a>
           </nav>
@@ -47,16 +49,15 @@ export default async function HomePage() {
           <div className="flex items-center gap-2">
             <Link
               href="/login"
-              className="rounded-full border border-black/15 px-4 py-2 text-xs font-semibold text-[#22130C] transition hover:bg-black/5"
+              className="mk-press whitespace-nowrap rounded-full px-3 py-2.5 text-[13px] font-semibold text-[#22130C] hover:bg-black/5 sm:px-4"
             >
-              Sign In
+              Sign in
             </Link>
             <Link
               href="/dashboard?setup=1&plan=royal"
-              className="inline-flex items-center gap-1.5 rounded-full bg-[#AF390A] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#7A2707] sm:px-5"
+              className="mk-press whitespace-nowrap rounded-full bg-[#AF390A] px-4 py-2.5 text-[13px] font-bold text-white hover:bg-[#7A2707] sm:px-5"
             >
-              Create Your Event
-              <ArrowRight className="h-3.5 w-3.5" />
+              Create event
             </Link>
           </div>
         </div>
@@ -66,75 +67,38 @@ export default async function HomePage() {
       <section className="px-4 pb-20 pt-10 sm:pt-16">
         <div className="mx-auto grid max-w-6xl items-center gap-12 lg:grid-cols-12">
           <div className="lg:col-span-7">
-            <p className="text-xs font-bold uppercase tracking-[0.24em] text-[#AF390A]">
-              Weddings · Birthdays · Owambe · Milestones
-            </p>
 
             <h1 className="mt-4 font-display text-4xl font-semibold leading-[1.06] tracking-tight sm:text-6xl">
               Stop chasing RSVPs, outfit payments, and gift calls in WhatsApp groups.
             </h1>
 
             <p className="mt-5 max-w-xl text-base leading-relaxed text-[#5C3D2E] sm:text-lg">
-              Give your guests one link that handles everything before the big day. They book
-              their seat, pick a gift from your wishlist (or upload their own), send cash straight
-              into your bank account, and order their matching outfits — no app download, no login needed.
+              Give your guests one beautiful link in your own two colours. They book a seat, leave a
+              dua, choose a gift from your list and order their aso-ebi. No app and no login.
             </p>
 
             <div className="mt-8 flex flex-wrap items-center gap-3">
-              <Link
+              <Magnetic><Link
                 href="/dashboard?setup=1&plan=royal"
-                className="inline-flex items-center gap-2 rounded-full bg-[#AF390A] px-7 py-4 text-sm font-bold text-white shadow-lg shadow-[#AF390A]/20 transition hover:bg-[#7A2707]"
+                className="mk-press inline-flex items-center rounded-full bg-[#AF390A] px-7 py-4 text-base font-bold text-white hover:bg-[#7A2707]"
               >
-                Launch Your Event Site — from {formatNgn(plans[0].priceNgn)}
-                <ArrowRight className="h-4 w-4" />
-              </Link>
+                <span className="mag-label">Create your event from {formatNgn(plans[0].priceNgn)}</span>
+              </Link></Magnetic>
               <a
                 href="#demos"
-                className="inline-flex items-center gap-2 rounded-full border border-black/15 bg-white px-6 py-4 text-sm font-bold text-[#22130C] transition hover:border-[#AF390A] hover:text-[#AF390A]"
+                className="inline-flex items-center gap-2 rounded-full border border-black/15 bg-white px-6 py-4 text-sm font-bold text-[#22130C] hover:border-[#AF390A] hover:text-[#AF390A]"
               >
-                See How Guests Experience It
+                See how guests experience it
               </a>
             </div>
 
             <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-2 text-xs font-semibold text-[#6B4A38]">
-              <span>One-time fee per event</span>
-              <span>·</span>
-              <span>Cash gifts &amp; outfit payments settle directly to your bank</span>
-              <span>·</span>
-              <span>Live in under 5 minutes</span>
+              <span>Event website software. One fee per event, no monthly charge.</span>
             </div>
           </div>
 
-          {/* Editorial Story Card */}
           <div className="lg:col-span-5">
-            <div className="relative overflow-hidden rounded-[2.25rem] border border-black/10 bg-[#22130C] p-7 text-white shadow-2xl sm:p-9">
-              <p className="text-[11px] font-bold uppercase tracking-[0.25em] text-[#D4A84F]">
-                What Your Guests See
-              </p>
-              <p className="mt-4 font-script text-5xl text-[#F0C87C]">
-                Your Day, Your Colours
-              </p>
-              <p className="mt-3 text-sm leading-relaxed text-white/80">
-                Pick the two colours of your celebration. Your guest site and your private host
-                dashboard both dress themselves in balanced shades of those two colours — down to
-                the cursor trail as guests scroll.
-              </p>
-
-              <div className="mt-7 space-y-3 border-t border-white/15 pt-6 text-xs">
-                <div className="flex items-center justify-between rounded-2xl bg-white/10 px-4 py-3">
-                  <span className="text-white/80">Seat Booking + Gate Code</span>
-                  <span className="font-bold text-[#F0C87C]">Zero Login for Guests</span>
-                </div>
-                <div className="flex items-center justify-between rounded-2xl bg-white/10 px-4 py-3">
-                  <span className="text-white/80">Wishlist + Off-List Photo Gifts</span>
-                  <span className="font-bold text-emerald-300">No Duplicate Gifts</span>
-                </div>
-                <div className="flex items-center justify-between rounded-2xl bg-white/10 px-4 py-3">
-                  <span className="text-white/80">Cash Gifts &amp; Outfit Orders</span>
-                  <span className="font-bold text-white">Direct to Your Bank</span>
-                </div>
-              </div>
-            </div>
+            <TemplateTheatre />
           </div>
         </div>
       </section>
@@ -143,9 +107,6 @@ export default async function HomePage() {
       <section id="demos" className="border-t border-black/10 bg-white px-4 py-16">
         <div className="mx-auto flex max-w-6xl flex-col items-start justify-between gap-6 rounded-[2rem] border border-black/10 bg-[#F6F1E7] p-7 sm:p-10 md:flex-row md:items-center">
           <div className="max-w-xl">
-            <p className="text-xs font-bold uppercase tracking-[0.22em] text-[#AF390A]">
-              Walk Through Like a Real Guest
-            </p>
             <h2 className="mt-2 font-display text-2xl font-semibold sm:text-3xl">
               Try a live wedding or birthday page before you pay a kobo
             </h2>
@@ -158,14 +119,14 @@ export default async function HomePage() {
           <div className="flex flex-wrap gap-3">
             <Link
               href="/e/amara-and-tunde-2026"
-              className="inline-flex items-center gap-2 rounded-full bg-[#AF390A] px-6 py-3.5 text-sm font-bold text-white transition hover:bg-[#7A2707]"
+              className="inline-flex items-center gap-2 rounded-full bg-[#AF390A] px-6 py-3.5 text-sm font-bold text-white hover:bg-[#7A2707]"
             >
               View Demo Wedding
               <ArrowRight className="h-4 w-4" />
             </Link>
             <Link
               href="/e/zainab-at-30"
-              className="inline-flex items-center gap-2 rounded-full border border-[#22130C]/20 bg-white px-6 py-3.5 text-sm font-bold text-[#22130C] transition hover:border-[#8E2448] hover:text-[#8E2448]"
+              className="inline-flex items-center gap-2 rounded-full border border-[#22130C]/20 bg-white px-6 py-3.5 text-sm font-bold text-[#22130C] hover:border-[#8E2448] hover:text-[#8E2448]"
             >
               View Demo Birthday
               <ArrowRight className="h-4 w-4" />
@@ -174,15 +135,25 @@ export default async function HomePage() {
         </div>
       </section>
 
+      {/* Duas */}
+      <section className="bg-white px-4 pb-20 pt-4">
+        <div className="mx-auto max-w-6xl">
+          <h2 className="max-w-3xl font-display text-3xl font-semibold sm:text-5xl">
+            A wall for every dua, prayer and blessing
+          </h2>
+          <p className="mb-8 mt-3 max-w-xl text-[#5C3D2E]">
+            Open with your own, then let guests add theirs. Tap a heart to say Ameen.
+          </p>
+          <DuaSample />
+        </div>
+      </section>
+
       {/* How It Works & Features */}
       <section id="how-it-works" className="bg-white px-4 pb-20 pt-6">
         <div className="mx-auto max-w-6xl">
           <div className="max-w-2xl">
-            <p className="text-xs font-bold uppercase tracking-[0.22em] text-[#AF390A]">
-              Built for Real Celebrations
-            </p>
             <h2 className="mt-2 font-display text-3xl font-semibold sm:text-4xl">
-              Every detail guests keep texting you about — answered in one place
+              Every detail guests keep texting you about, answered in one place
             </h2>
           </div>
 
@@ -196,17 +167,17 @@ export default async function HomePage() {
               {
                 icon: Gift,
                 title: "Get Gifts You Actually Need",
-                desc: "Upload your wishlist items with estimated prices. Guests can pledge an item, pay its cash value, or upload a photo of a custom surprise gift they are bringing.",
+                desc: "Upload your wishlist items with estimated prices. Guests pledge an item so nobody buys it twice, contribute towards it, or show you a surprise gift they are bringing.",
               },
               {
-                icon: Landmark,
-                title: "Cash Gifts Straight to Your Bank",
-                desc: "Connect your Nigerian bank account once in your dashboard. Guests pay instantly by card, bank transfer, or USSD — or pledge for a later date — and funds settle directly to you.",
+                icon: HandHeart,
+                title: "A wall for duas and prayers",
+                desc: "Guests leave a dua, a prayer or a blessing on your page, and everyone else can say Ameen. You choose the word, and you can hide any message.",
               },
               {
                 icon: Shirt,
                 title: "Matching Outfits Without the Spreadsheets",
-                desc: "Display Bride's side lace, Groom's side fila caps, or squad Ankara with sizes, yards, stock limits, and deadlines. Payments and pickup notes stay organized automatically.",
+                desc: "Display Bride's side lace, Groom's side fila caps, or squad Ankara with sizes, yards, stock limits, and deadlines. Orders and pickup notes stay organized automatically.",
               },
               {
                 icon: MapPin,
@@ -215,15 +186,15 @@ export default async function HomePage() {
               },
               {
                 icon: Palette,
-                title: "Two Colours. Completely Yours.",
-                desc: "Enter your event's two colours and we automatically build a balanced, legible palette across your public website and your host dashboard.",
+                title: "Five designs in your two colours",
+                desc: "Velvet curtains, woven aso-oke, a carved mihrab, a moonlit garden or a full carnival. Your site and your dashboard both take on your colours.",
               },
             ].map((item) => {
               const Icon = item.icon;
               return (
                 <div
                   key={item.title}
-                  className="rounded-3xl border border-black/10 bg-[#F6F1E7]/55 p-6"
+                  className="border-t-2 border-[#22130C] pt-5"
                 >
                   <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#AF390A]/10 text-[#AF390A]">
                     <Icon className="h-5 w-5" />
@@ -245,9 +216,6 @@ export default async function HomePage() {
       <section id="pricing" className="border-t border-black/10 bg-[#F6F1E7] px-4 py-20">
         <div className="mx-auto max-w-6xl">
           <div className="max-w-2xl">
-            <p className="text-xs font-bold uppercase tracking-[0.22em] text-[#AF390A]">
-              Simple Pricing
-            </p>
             <h2 className="mt-2 font-display text-3xl font-semibold sm:text-4xl">
               Pay once for your event. Keep your dashboard before and after.
             </h2>
@@ -335,7 +303,7 @@ export default async function HomePage() {
         <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 sm:flex-row">
           <p className="font-display text-base font-bold">{settings.platformName}</p>
           <p className="text-xs text-[#6B4A38]">
-            Need help? {settings.supportEmail} · {settings.supportWhatsapp}
+            Need help? {settings.supportEmail} or {settings.supportWhatsapp}
           </p>
           <div className="flex items-center gap-5 text-xs font-semibold text-[#6B4A38]">
             <Link href="/login" className="hover:text-[#22130C]">
@@ -346,6 +314,11 @@ export default async function HomePage() {
             </Link>
           </div>
         </div>
+        <p className="mx-auto mt-6 max-w-6xl text-xs leading-relaxed text-[#6B4A38]">
+          {settings.platformName} is event website software. It is not a bank, a wallet or a money transfer
+          service. When a guest pays for an outfit or contributes to a gift, Paystack processes the payment and
+          settles it to the host.
+        </p>
       </footer>
     </div>
   );
