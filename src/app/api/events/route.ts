@@ -1,3 +1,4 @@
+import { parseTradition } from "@/lib/event-design";
 import { NextResponse } from "next/server";
 import { getCurrentSession, requireAdminApi } from "@/lib/auth";
 import { createEvent, listEventsForSession } from "@/lib/store";
@@ -62,6 +63,7 @@ export async function POST(request: Request) {
       bankDetails: body.bankDetails,
       contacts: body.contacts,
       paystackReference: body.paystackReference,
+      tradition: parseTradition(body.tradition),
     });
 
     return NextResponse.json({ bundle }, { status: 201 });
