@@ -28,7 +28,7 @@ export function LogoutButton({
       onClick={handleLogout}
       className={
         className ||
-        "inline-flex items-center gap-1.5 rounded-full border border-black/15 px-3.5 py-2 text-xs font-semibold hover:bg-black/5 disabled:opacity-50"
+        "inline-flex items-center gap-1.5 rounded-full border border-[var(--ui-line)] px-3.5 py-2 text-[13px] font-semibold hover:bg-white/10 disabled:opacity-50"
       }
     >
       <LogOut className="h-3.5 w-3.5" />
