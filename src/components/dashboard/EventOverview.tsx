@@ -4,9 +4,9 @@ import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { ArrowUpRight, Check, Copy, ExternalLink, Trash2, UserPlus } from "lucide-react";
 import { formatNgn, type EventCoordinator, type FullEventBundle, type PlanTier } from "@/lib/types";
 import {
-  TEMPLATES,
   WALL_COPY,
   getTemplate,
+  templatesFor,
   type ResolvedDesign,
   EVENT_TIME_ZONE,
 } from "@/lib/event-design";
@@ -19,6 +19,7 @@ import {
   ProgressButton,
 } from "@/components/motion/kit";
 import { MainPicture } from "@/components/event/Flyer";
+import { Domes } from "@/components/event/ornaments";
 import { TemplateArt, TemplateFonts } from "./TemplatePreview";
 
 const at = (i: number) => ({ "--i": i }) as CSSProperties;
@@ -186,13 +187,15 @@ export function EventOverview({
 
       <section className={`dk-card p-5 sm:p-6 ${remaining.length ? "md:col-span-7" : "md:col-span-12"}`} style={at(5)}>
         <div className="flex items-center justify-between gap-3">
-          <h3 className="font-display text-xl">Your site wears {getTemplate(design.template).name}</h3>
+          <h3 className="font-display text-xl">Your site wears {getTemplate(design.template, design.tradition).name}</h3>
           <button type="button" onClick={() => go("design")} className="dk-btn mk-press">Change design</button>
         </div>
         <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-5">
-          {TEMPLATES.map((t) => (
+          {templatesFor(design.tradition).map((t) => (
             <button key={t.id} type="button" onClick={() => go("design")} className="tp mk-press" data-on={t.id === design.template} aria-label={`${t.name} template`}>
-              <TemplateArt id={t.id} uid={`ov-${t.id}`} name={t.name.split(" ").pop()!} />
+              <Domes.Provider value={design.tradition === "muslim"}>
+                <TemplateArt id={t.id} uid={`ov-${t.id}`} name={t.name.split(" ").pop()!} />
+              </Domes.Provider>
               <span className="tp-ring" />
             </button>
           ))}

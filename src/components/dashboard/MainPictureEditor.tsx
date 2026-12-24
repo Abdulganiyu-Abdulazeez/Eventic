@@ -15,13 +15,13 @@ import {
 import { uploadFile } from "@/lib/upload-client";
 import { MAX_IMAGE_MB } from "@/lib/upload-rules";
 import { FlyerArt, MainPicture, type FlyerShape } from "@/components/event/Flyer";
-import { ArchDefs } from "@/components/event/ornaments";
+import { FrameDefs } from "@/components/event/ornaments";
 import { HoldToConfirm, TabPills, type PillItem } from "@/components/motion/kit";
 
 const FRAME: Record<TemplateId, { shape: FlyerShape; cls: string }> = {
   velvet: { shape: "full", cls: "aspect-[4/5] rounded-[24px]" },
   loom: { shape: "banner", cls: "aspect-[4/3]" },
-  mihrab: { shape: "arch", cls: "aspect-[2/2.75] [clip-path:url(#ev-arch)]" },
+  mihrab: { shape: "arch", cls: "aspect-[2/2.75] [clip-path:url(#ev-frame)]" },
   garden: { shape: "oval", cls: "aspect-[4/5.2] rounded-[50%]" },
   carnival: { shape: "card", cls: "aspect-[4/4.7] -rotate-3 rounded-[28px] border-8 border-[var(--ui-ink)]" },
 };
@@ -93,7 +93,7 @@ export function MainPictureEditor({
 
   return (
     <section className="dk-card p-5 sm:p-7">
-      <ArchDefs />
+      <FrameDefs />
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h2 className="font-display text-3xl">Main picture</h2>
