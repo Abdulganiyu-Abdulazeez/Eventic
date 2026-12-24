@@ -6,6 +6,8 @@ export interface DerivedEventPalette {
   bg: string;
   surface: string;
   surfaceTint: string;
+  /** The first colour at its most saturated depth, for full-width bands. */
+  rich: string;
   ink: string;
   muted: string;
   accent: string;
@@ -198,10 +200,33 @@ function hexToRgba(hex: string, alpha: number): string {
   return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
 
+/** Lowers lightness until the colour carries light text at the wanted contrast. */
+function deepTone(h: number, s: number, l: number, text: string, min: number): string {
+  let level = l;
+  let hex = hslToHex(h, s, level);
+  while (contrastRatio(hex, text) < min && level > 4) {
+    level -= 1;
+    hex = hslToHex(h, s, level);
+  }
+  return hex;
+}
+
+/** Raises lightness until the colour reads against a dark surface at the wanted contrast. */
+function brightTone(h: number, s: number, l: number, against: string, min: number): string {
+  let level = l;
+  let hex = hslToHex(h, s, level);
+  while (contrastRatio(hex, against) < min && level < 92) {
+    level += 1;
+    hex = hslToHex(h, s, level);
+  }
+  return hex;
+}
+
 /**
- * Given the celebrant's two chosen event colours, computes a contrast-safe,
- * harmonious UI palette that works cleanly across both the public event site
- * and the host dashboard without harsh neon glare or unreadable text.
+ * Turns the celebrant's two colours into a deep palette. The first colour becomes the
+ * room itself (page, panels, bands) and the second becomes the light in it (buttons,
+ * headings, glints). Every pairing is contrast-checked, so pale or neon picks still
+ * produce readable pages.
  */
 export function deriveEventPalette(
   primaryColor?: string,
@@ -210,56 +235,71 @@ export function deriveEventPalette(
   const pHex = normalizeHex(primaryColor, "#AF390A");
   const sHex = normalizeHex(secondaryColor, "#C8A044");
 
-  const [pH, pS, pL] = rgbToHsl(...hexToRgb(pHex));
+  let [pH, pS] = rgbToHsl(...hexToRgb(pHex));
   const [sH, sS, sL] = rgbToHsl(...hexToRgb(sHex));
 
-  // Calibrate primary accent so buttons and headings have crisp contrast against white/canvas
-  const calibratedPrimaryL = clamp(pL, 26, 46);
-  const calibratedPrimaryS = clamp(pS, 28, 82);
-  const accent = hslToHex(pH, calibratedPrimaryS, calibratedPrimaryL);
-  const accentDeep = hslToHex(
-    pH,
-    clamp(calibratedPrimaryS + 4, 30, 86),
-    clamp(calibratedPrimaryL - 12, 14, 34)
-  );
+  // White, grey and black have no hue of their own: borrow a trace of the second colour
+  if (pS < 6) {
+    pH = sH;
+    pS = Math.min(sS * 0.3, 18);
+  }
+  // Gold and yellow turn olive when darkened, so lean them toward amber
+  const warm = (h: number) => (h > 34 && h < 72 ? 24 + (h - 34) * 0.2 : h);
+  const roomH = warm(pH);
+  const roomS = clamp(pS, 0, 84);
+  const ink = hslToHex(sS > 8 ? sH : pH, 46, 94);
+  const muted = hslToHex(sS > 8 ? sH : pH, 24, 79);
 
-  // Calibrate secondary accent so it glows on dark sections and reads well as a highlight
-  const calibratedSecondaryL = clamp(sL, 38, 62);
-  const calibratedSecondaryS = clamp(sS, 28, 78);
-  const secondary = hslToHex(sH, calibratedSecondaryS, calibratedSecondaryL);
-  const secondaryDeep = hslToHex(
-    sH,
-    clamp(calibratedSecondaryS + 4, 30, 82),
-    clamp(calibratedSecondaryL - 16, 22, 44)
-  );
+  const curtainBg = hslToHex(roomH, roomS * 0.9, 7);
+  const bg = deepTone(roomH, roomS * 0.92, 13, ink, 11);
+  const surface = deepTone(roomH, roomS * 0.8, 19, ink, 9);
+  const surfaceTint = deepTone(roomH, roomS * 0.74, 25, ink, 7);
+  const rich = deepTone(roomH, roomS, 33, ink, 6.4);
+  const secondaryDeep = deepTone(warm(sH), clamp(sS, 0, 72), 21, ink, 8);
 
-  // Soft tinted canvas pulled subtly toward the primary/secondary temperature
-  const bgHue = sS > 15 ? (pH * 0.45 + sH * 0.55) : pH;
-  const bg = hslToHex(bgHue, clamp(Math.min(pS, 30), 14, 26), 95.5);
-  const surfaceTint = hslToHex(sH, clamp(Math.min(sS, 32), 14, 28), 92.5);
-
-  // Rich deep ink & muted text derived from primary hue
-  const ink = hslToHex(pH, clamp(pS * 0.45, 18, 42), 11);
-  const muted = hslToHex(pH, clamp(pS * 0.35, 14, 32), 34);
-  const curtainBg = hslToHex(pH, clamp(pS * 0.52, 22, 48), 10);
+  const accent = brightTone(sH, clamp(sS, 0, 82), clamp(sL, 60, 74), surfaceTint, 5);
+  const accentDeep = hslToHex(sH, clamp(sS, 0, 78), 46);
+  const secondary = brightTone(pH, clamp(pS, 0, 88), 60, surface, 4.5);
 
   return {
     primaryInput: pHex,
     secondaryInput: sHex,
     bg,
-    surface: "#FFFFFF",
+    surface,
     surfaceTint,
+    rich,
     ink,
     muted,
     accent,
     accentDeep,
-    accentSoft: hexToRgba(accent, 0.11),
-    accentOnText: pickReadableText(accent, ink),
+    accentSoft: hexToRgba(accent, 0.16),
+    accentOnText: pickReadableText(accent, curtainBg),
     secondary,
     secondaryDeep,
-    secondarySoft: hexToRgba(secondary, 0.16),
-    secondaryOnText: pickReadableText(secondary, ink),
+    secondarySoft: hexToRgba(secondary, 0.2),
+    secondaryOnText: pickReadableText(secondary, curtainBg),
     curtainBg,
-    border: hexToRgba(ink, 0.12),
+    border: hexToRgba(ink, 0.17),
+  };
+}
+
+/** The palette as CSS variables, shared by the guest site and the dashboard. */
+export function paletteVars(p: DerivedEventPalette): Record<string, string> {
+  return {
+    "--ui-bg": p.bg,
+    "--ui-panel": p.surface,
+    "--ui-raised": p.surfaceTint,
+    "--ui-rich": p.rich,
+    "--ui-alt": p.secondaryDeep,
+    "--ui-deep": p.curtainBg,
+    "--ui-ink": p.ink,
+    "--ui-muted": p.muted,
+    "--ui-accent": p.accent,
+    "--ui-accent-deep": p.accentDeep,
+    "--ui-on-accent": p.accentOnText,
+    "--ui-second": p.secondary,
+    "--ui-line": p.border,
+    "--ui-c1": p.primaryInput,
+    "--ui-c2": p.secondaryInput,
   };
 }
