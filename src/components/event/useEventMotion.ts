@@ -151,9 +151,7 @@ export function useEventMotion(root: RefObject<HTMLElement | null>, template: Te
       const tl = gsap.timeline({ delay: 0.25 });
       if (template === "velvet") {
         tl.from("[data-velvet-photo] > *", { scale: 1.25, duration: 2.6, ease: "power2.out" }, 0)
-          .from("[data-tie='l']", { scaleX: 2.6, duration: 1.8, ease: "power3.inOut" }, 0)
-          .from("[data-tie='r']", { scaleX: 2.6, duration: 1.8, ease: "power3.inOut" }, 0)
-          .from("[data-name]", { yPercent: 60, opacity: 0, duration: 1.3, stagger: 0.14, ease: "power4.out" }, 0.8);
+          .from("[data-name]", { yPercent: 60, opacity: 0, duration: 1.3, stagger: 0.14, ease: "power4.out" }, 1.1);
       } else if (template === "loom") {
         tl.from(".ev-hero-loom [data-strip='down']", { yPercent: -101, duration: 1.2, stagger: 0.09, ease: "power3.out" }, 0)
           .from(".ev-hero-loom [data-strip='up']", { yPercent: 101, duration: 1.2, stagger: 0.09, ease: "power3.out" }, 0.05)
@@ -161,6 +159,8 @@ export function useEventMotion(root: RefObject<HTMLElement | null>, template: Te
           .fromTo("[data-stretch]", { "--wdth": 50 }, { "--wdth": 132, duration: 1.4, stagger: 0.12, ease: "power3.out" }, 1);
       } else if (template === "mihrab") {
         tl.fromTo(".ev-hero-mihrab [data-draw]", { strokeDasharray: 1, strokeDashoffset: 1 }, { strokeDashoffset: 0, duration: 2.4, stagger: { amount: 1.1, from: "center" }, ease: "power2.inOut" }, 0)
+          // These lines keep their width when stretched, which also stretches their dashes, so they need longer ones
+          .fromTo(".ev-hero-mihrab [data-frame-line]", { strokeDasharray: 4, strokeDashoffset: 4 }, { strokeDashoffset: 0, duration: 2.6, stagger: 0.2, ease: "power1.inOut", clearProps: "strokeDasharray,strokeDashoffset" }, 0)
           .from("[data-arch]", { yPercent: 14, opacity: 0, duration: 1.5, ease: "power3.out" }, 0.5);
       } else if (template === "garden") {
         tl.fromTo(".ev-hero-garden [data-stem]", { strokeDasharray: 1, strokeDashoffset: 1 }, { strokeDashoffset: 0, duration: 3, ease: "power1.inOut" }, 0);
