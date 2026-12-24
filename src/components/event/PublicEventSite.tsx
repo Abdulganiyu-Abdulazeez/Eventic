@@ -57,6 +57,7 @@ import { FlyerArt, MainPicture, PictureOrType } from "./Flyer";
 import { uploadFile } from "@/lib/upload-client";
 import { DuasWall } from "@/components/event/DuasWall";
 import { Heading } from "@/components/event/Heading";
+import { momentOf, momentWords } from "@/lib/event-moment";
 import { onColours } from "@/lib/colour-channel";
 import { applyLook, type Preview } from "@/lib/showcase";
 import { useDemoTour } from "@/components/event/useDemoTour";
@@ -223,6 +224,16 @@ export function PublicEventSite({
     [bundle.event, templateOverride, traditionOverride]
   );
   const template = design.template;
+  // The page changes its words by itself when the day arrives, and again when it has passed
+  const [clock, setClock] = useState(() => momentOf(initialBundle.event.eventDate, Date.now()));
+  useEffect(() => {
+    const look = () => setClock(momentOf(bundle.event.eventDate, Date.now()));
+    look();
+    const t = setInterval(look, 30_000);
+    return () => clearInterval(t);
+  }, [bundle.event.eventDate]);
+  const moment = preview.when ?? clock;
+  const words = momentWords(bundle.event, moment);
   const domes = design.tradition === "muslim";
   const rootRef = useRef<HTMLDivElement>(null);
   const [entered, setEntered] = useState(!curtainOpen);
@@ -869,7 +880,8 @@ export function PublicEventSite({
   const showGifts = bundle.event.enableGifts !== false;
   const showCash = Boolean(bundle.event.enableCashGifts);
   const showGiftsSection = showGifts || showCash;
-  const showRsvp = bundle.event.enableRsvp !== false;
+  // Nobody books a seat for a day that has passed
+  const showRsvp = bundle.event.enableRsvp !== false && moment !== "after";
   const showWishes = bundle.event.enableWishes !== false && publicWishes.length > 0;
   const showDuas = design.enableDuas || design.prayers.length > 0 || showWishes;
   const showContacts = bundle.event.enableContacts !== false;
@@ -930,12 +942,24 @@ export function PublicEventSite({
   );
 
   const sections: Record<SectionKey, React.ReactNode> = {
-    welcome: bundle.event.prayerOrQuote && (
+    welcome: (
       <section id="welcome" className="ev-sec">
         {template === "velvet" && <VelvetWall />}
         <div className="ev-wrap ev-welcome">
-          <blockquote data-headline>{bundle.event.prayerOrQuote.text}</blockquote>
-          {bundle.event.prayerOrQuote.source && <p>{bundle.event.prayerOrQuote.source}</p>}
+          <blockquote key={words.text} data-headline>
+            {words.text}
+          </blockquote>
+          <p>{words.from}</p>
+          {moment === "day" && (
+            <a href="#when" className="ev-btn mk-press">
+              Find the venue
+            </a>
+          )}
+          {moment === "after" && showDuas && (
+            <a href="#duas" className="ev-btn mk-press">
+              {`Leave a ${WALL_COPY[design.wallWord].one}`}
+            </a>
+          )}
         </div>
       </section>
     ),
@@ -1004,6 +1028,9 @@ export function PublicEventSite({
         duas={bundle.duas ?? []}
         wishes={showWishes ? publicWishes : []}
         onDuas={(duas) => setBundle((b) => ({ ...b, duas }))}
+        recitations={bundle.recitations ?? {}}
+        onRecited={(id, total) => setBundle((b) => ({ ...b, recitations: { ...b.recitations, [id]: total } }))}
+        practice={embed}
         notify={showToast}
       />
     ),
@@ -1763,6 +1790,7 @@ export function PublicEventSite({
       <div key={template} className="ev-body">
         <EventHero
           event={bundle.event}
+          moment={moment}
           template={template}
           showRsvp={showRsvp}
           showGifts={showGiftsSection}

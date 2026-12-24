@@ -4,12 +4,13 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import { Gift, Ticket } from "lucide-react";
 import type { EventRecord } from "@/lib/types";
 import { EVENT_TIME_ZONE, splitNames, type TemplateId } from "@/lib/event-design";
+import type { Moment } from "@/lib/event-moment";
 import { Curtain } from "./Curtain";
 import { MainPicture, type FlyerShape } from "./Flyer";
 import { Magnetic, VelocityTilt } from "@/components/motion/kit";
 import { Bunting, Burst, FrameDefs, FrameLines, FramePattern, Lantern, Sprig, Vine, Weave } from "./ornaments";
 
-export function Countdown({ targetIso }: { targetIso: string }) {
+export function Countdown({ targetIso, moment }: { targetIso: string; moment: Moment }) {
   const [now, setNow] = useState<number | null>(null);
   useEffect(() => {
     setNow(Date.now());
@@ -17,7 +18,9 @@ export function Countdown({ targetIso }: { targetIso: string }) {
     return () => clearInterval(t);
   }, []);
   const diff = now === null ? null : new Date(targetIso).getTime() - now;
-  if (diff !== null && diff <= 0) return <p className="ev-today">Today is the day</p>;
+  if (moment === "after") return <p className="ev-today">What a day it was</p>;
+  // Early on the day it still counts down the last hours
+  if (moment === "day" && (diff === null || diff <= 0 || diff > 86_400_000)) return <p className="ev-today">Today is the day</p>;
   const s = diff === null ? null : Math.floor(diff / 1000);
   const cells: Array<[string, number | null]> = [
     ["days", s === null ? null : Math.floor(s / 86400)],
@@ -44,6 +47,7 @@ export function Countdown({ targetIso }: { targetIso: string }) {
 export function EventHero({
   event,
   template,
+  moment,
   showRsvp,
   showGifts,
   onGifts,
@@ -51,6 +55,7 @@ export function EventHero({
 }: {
   event: EventRecord;
   template: TemplateId;
+  moment: Moment;
   showRsvp: boolean;
   showGifts: boolean;
   onGifts: () => void;
@@ -124,7 +129,7 @@ export function EventHero({
               {weekday} {day} {month} {year}, {time}, {event.city}
             </p>
             <div data-hero-in>
-              <Countdown targetIso={event.eventDate} />
+              <Countdown targetIso={event.eventDate} moment={moment} />
             </div>
             {actions}
           </div>
@@ -150,7 +155,7 @@ export function EventHero({
             {time}, {event.city}
           </p>
           <div data-hero-in>
-            <Countdown targetIso={event.eventDate} />
+            <Countdown targetIso={event.eventDate} moment={moment} />
           </div>
           {actions}
           {sideNav}
@@ -192,7 +197,7 @@ export function EventHero({
           {event.subtitle}, {time}, {event.city}
         </p>
         <div data-hero-in>
-          <Countdown targetIso={event.eventDate} />
+          <Countdown targetIso={event.eventDate} moment={moment} />
         </div>
         {actions}
       </section>
@@ -218,7 +223,7 @@ export function EventHero({
               {event.city}
             </p>
             <div data-hero-in>
-              <Countdown targetIso={event.eventDate} />
+              <Countdown targetIso={event.eventDate} moment={moment} />
             </div>
             {actions}
           </div>
@@ -260,7 +265,7 @@ export function EventHero({
             {weekday} {day} {month}, {time}, {event.city}
           </p>
           <div data-hero-in>
-            <Countdown targetIso={event.eventDate} />
+            <Countdown targetIso={event.eventDate} moment={moment} />
           </div>
           {actions}
         </div>
