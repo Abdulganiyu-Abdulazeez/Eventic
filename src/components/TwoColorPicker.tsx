@@ -1,150 +1,236 @@
 "use client";
 
-import type { EventType } from "@/lib/types";
-import {
-  CURATED_COLOR_PAIRS,
-  deriveEventPalette,
-  getCursorEffectForEventType,
-} from "@/lib/theme-engine";
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
+import { Sparkles } from "lucide-react";
+import { COLOUR_BAR, barColour, barSpot, colourName, hexToHsl, matchColour, normalizeHex, readColour } from "@/lib/theme-engine";
+import "./colour-picker.css";
 
-interface TwoColorPickerProps {
-  primaryColor: string;
-  secondaryColor: string;
-  eventType: EventType;
-  onChange: (primary: string, secondary: string) => void;
+type Which = 0 | 1;
+/** The exact colour, and where the indicator rests on the bar from 0 to 1. */
+interface Pick {
+  hex: string;
+  at: number;
+}
+const LABEL = ["First colour", "Second colour"] as const;
+const unit = (n: number) => Math.min(1, Math.max(0, n));
+const pick = (hex: string): Pick => ({ hex, at: barSpot(hex) });
+/** The bar's ends stay flat under the resting indicator, so what it covers is what you get. */
+const EDGE = 24;
+const PAINT = `linear-gradient(to right, ${COLOUR_BAR.map(
+  (hex, i) => `${hex} calc(${EDGE}px + (100% - ${EDGE * 2}px) * ${i / (COLOUR_BAR.length - 1)})`
+).join(", ")})`;
+
+/** Our own names first, then every colour name the browser knows. */
+function understand(text: string): string | null {
+  const known = readColour(text);
+  if (known) return known;
+  const word = text.toLowerCase().replace(/[^a-z]/g, "");
+  if (!word || typeof document === "undefined") return null;
+  const ctx = document.createElement("canvas").getContext("2d");
+  if (!ctx) return null;
+  // An unknown name leaves the old value in place, so two different starts must agree
+  ctx.fillStyle = "#010203";
+  ctx.fillStyle = word;
+  const first = String(ctx.fillStyle);
+  ctx.fillStyle = "#030201";
+  ctx.fillStyle = word;
+  return first === String(ctx.fillStyle) && /^#[0-9a-f]{6}$/.test(first) ? first.toUpperCase() : null;
 }
 
+/** One bar with an indicator. Drag it, tap a spot, or slide two fingers sideways over it. */
+function ColourBar({ label, value, onSlide }: { label: string; value: Pick; onSlide: (at: number) => void }) {
+  const bar = useRef<HTMLDivElement>(null);
+  const at = useRef(value.at);
+  const slide = useRef(onSlide);
+  useEffect(() => {
+    at.current = value.at;
+    slide.current = onSlide;
+  });
+
+  function go(next: number) {
+    at.current = unit(next);
+    slide.current(at.current);
+  }
+
+  // React listens passively, and a sideways swipe must not also send the browser back a page
+  useEffect(() => {
+    const el = bar.current!;
+    const onWheel = (e: WheelEvent) => {
+      if (Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;
+      e.preventDefault();
+      go(at.current + e.deltaX / (el.clientWidth * 1.5));
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, []);
+
+  function follow(e: PointerEvent<HTMLDivElement>) {
+    const box = e.currentTarget.getBoundingClientRect();
+    go((e.clientX - box.left - EDGE) / (box.width - EDGE * 2));
+  }
+
+  function onKey(e: KeyboardEvent) {
+    const step = e.shiftKey ? 0.05 : 0.01;
+    const next =
+      e.key === "ArrowRight" || e.key === "ArrowUp" ? at.current + step
+      : e.key === "ArrowLeft" || e.key === "ArrowDown" ? at.current - step
+      : e.key === "Home" ? 0
+      : e.key === "End" ? 1
+      : null;
+    if (next === null) return;
+    e.preventDefault();
+    go(next);
+  }
+
+  return (
+    <div
+      ref={bar}
+      role="slider"
+      tabIndex={0}
+      aria-label={label}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={Math.round(value.at * 100)}
+      aria-valuetext={colourName(value.hex)}
+      className="cp-bar"
+      style={{ background: PAINT }}
+      onKeyDown={onKey}
+      onPointerDown={(e) => {
+        if (e.button !== 0) return;
+        e.currentTarget.setPointerCapture(e.pointerId);
+        // A finger may only be scrolling past, so a touch waits until it slides or lifts
+        if (e.pointerType !== "touch") follow(e);
+      }}
+      onPointerMove={(e) => e.currentTarget.hasPointerCapture(e.pointerId) && follow(e)}
+      onPointerUp={(e) => e.currentTarget.hasPointerCapture(e.pointerId) && e.pointerType === "touch" && follow(e)}
+    >
+      <span className="cp-rail">
+        <span className="cp-thumb" style={{ left: `${value.at * 100}%`, background: value.hex }} />
+      </span>
+    </div>
+  );
+}
+
+/**
+ * Both event colours, one bar each. The bars hold only colours worth wearing to an event; anything
+ * else can be typed as a # code or a name, and is kept exactly.
+ */
 export function TwoColorPicker({
   primaryColor,
   secondaryColor,
-  eventType,
   onChange,
-}: TwoColorPickerProps) {
-  const palette = deriveEventPalette(primaryColor, secondaryColor);
-  const cursorMeta = getCursorEffectForEventType(eventType);
+  look,
+  children,
+}: {
+  primaryColor: string;
+  secondaryColor: string;
+  onChange: (primary: string, secondary: string) => void;
+  /** A small picture of the guest site, shown where there is room. */
+  look?: ReactNode;
+  /** Anything to say under the colours, such as whether they are saved. */
+  children?: ReactNode;
+}) {
+  const id = useId();
+  const [colours, setColours] = useState<[Pick, Pick]>(() => [
+    pick(normalizeHex(primaryColor, "#AF390A")),
+    pick(normalizeHex(secondaryColor, "#C8A044")),
+  ]);
+  const [typing, setTyping] = useState<{ i: Which; text: string } | null>(null);
+  const [unknown, setUnknown] = useState<Which | null>(null);
+  const [tries, setTries] = useState(0);
+  const now = useRef(colours);
+  const frame = useRef(0);
+  const report = useRef(onChange);
+  useEffect(() => {
+    report.current = onChange;
+  });
+
+  // The page recolours at most once a frame, however fast the finger moves
+  function set(i: Which, next: Pick) {
+    now.current = i === 0 ? [next, now.current[1]] : [now.current[0], next];
+    setColours(now.current);
+    setUnknown(null);
+    if (frame.current) return;
+    frame.current = requestAnimationFrame(() => {
+      frame.current = 0;
+      report.current(now.current[0].hex, now.current[1].hex);
+    });
+  }
+
+  function type(i: Which, text: string) {
+    setTyping({ i, text });
+    setUnknown(null);
+    // A three-digit code may still be on its way to six, so it waits for Enter
+    if (/^\s*#?[0-9a-f]{3}\s*$/i.test(text) && !/^[a-z]+$/i.test(text.trim())) return;
+    const hex = understand(text);
+    if (hex) set(i, pick(hex));
+  }
+
+  function finish(i: Which) {
+    if (typing?.i !== i) return;
+    const hex = understand(typing.text);
+    setTyping(null);
+    if (hex) set(i, pick(hex));
+    else if (typing.text.trim()) setUnknown(i);
+  }
 
   return (
-    <div className="space-y-4">
-      <div className="grid gap-3 sm:grid-cols-2">
-        <label className="flex items-center justify-between rounded-2xl border border-[var(--ui-line)] bg-[var(--ui-panel)] p-3.5">
-          <div>
-            <span className="block text-xs font-bold opacity-60">
-              Event Colour 1
-            </span>
-            <span className="mt-0.5 block font-mono text-[13px] font-semibold">
-              {primaryColor.toUpperCase()}
-            </span>
-          </div>
-          <input
-            type="color"
-            value={primaryColor}
-            onChange={(e) => onChange(e.target.value.toUpperCase(), secondaryColor)}
-            aria-label="Pick event colour 1"
-            className="h-10 w-12 cursor-pointer rounded-lg border-0 bg-transparent"
-          />
-        </label>
+    <div className="cp" data-look={Boolean(look)}>
+      <div className="cp-main">
+        {([0, 1] as Which[]).map((i) => {
+          const c = colours[i];
+          return (
+            <div key={i}>
+              <div className="cp-top">
+                <label htmlFor={`${id}${i}`}>
+                  <b>{LABEL[i]}</b>
+                  <small>{colourName(c.hex)}</small>
+                </label>
+                <input
+                  id={`${id}${i}`}
+                  value={typing?.i === i ? typing.text : c.hex}
+                  onFocus={(e) => e.currentTarget.select()}
+                  onChange={(e) => type(i, e.target.value)}
+                  onBlur={() => finish(i)}
+                  onKeyDown={(e) => {
+                    if (e.key !== "Enter") return;
+                    e.preventDefault();
+                    finish(i);
+                  }}
+                  maxLength={24}
+                  spellCheck={false}
+                  autoComplete="off"
+                  autoCapitalize="off"
+                />
+              </div>
+              <ColourBar label={LABEL[i]} value={c} onSlide={(at) => set(i, { at, hex: barColour(at) })} />
+              {unknown === i && (
+                <p className="cp-bad" role="alert">
+                  We don&apos;t know that one. Try gold, or a code like #C8A044.
+                </p>
+              )}
+            </div>
+          );
+        })}
 
-        <label className="flex items-center justify-between rounded-2xl border border-[var(--ui-line)] bg-[var(--ui-panel)] p-3.5">
-          <div>
-            <span className="block text-xs font-bold opacity-60">
-              Event Colour 2
-            </span>
-            <span className="mt-0.5 block font-mono text-[13px] font-semibold">
-              {secondaryColor.toUpperCase()}
-            </span>
-          </div>
-          <input
-            type="color"
-            value={secondaryColor}
-            onChange={(e) => onChange(primaryColor, e.target.value.toUpperCase())}
-            aria-label="Pick event colour 2"
-            className="h-10 w-12 cursor-pointer rounded-lg border-0 bg-transparent"
-          />
-        </label>
-      </div>
-
-      {/* Quick curated pairs */}
-      <div>
-        <p className="text-xs font-bold opacity-60">
-          Or pick a colour pair
-        </p>
-        <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
-          {CURATED_COLOR_PAIRS.map((pair) => {
-            const active =
-              pair.primary.toUpperCase() === primaryColor.toUpperCase() &&
-              pair.secondary.toUpperCase() === secondaryColor.toUpperCase();
-            return (
-              <button
-                key={pair.name}
-                type="button"
-                onClick={() => onChange(pair.primary, pair.secondary)}
-                className="flex items-center gap-2 rounded-xl border bg-[var(--ui-panel)] px-2.5 py-2 text-left text-xs font-semibold mk-press"
-                style={{
-                  borderColor: active ? palette.accent : "rgba(0,0,0,0.12)",
-                  boxShadow: active ? `0 0 0 1px ${palette.accent}` : undefined,
-                }}
-              >
-                <span className="flex shrink-0 -space-x-1">
-                  <span
-                    className="h-4 w-4 rounded-full border border-[var(--ui-line)]"
-                    style={{ backgroundColor: pair.primary }}
-                  />
-                  <span
-                    className="h-4 w-4 rounded-full border border-[var(--ui-line)]"
-                    style={{ backgroundColor: pair.secondary }}
-                  />
-                </span>
-                <span className="truncate">{pair.name}</span>
-              </button>
-            );
-          })}
+        <div className="cp-foot">
+          <button
+            type="button"
+            className="dk-btn dk-btn-quiet mk-press"
+            onClick={() => {
+              const at = barSpot(matchColour(hexToHsl(now.current[0].hex), tries));
+              set(1, { at, hex: barColour(at) });
+              setTries(tries + 1);
+            }}
+          >
+            <Sparkles className="h-4 w-4" />
+            {tries ? "Try another match" : "Match my first colour"}
+          </button>
+          {children}
         </div>
       </div>
 
-      {/* Live derived variation preview */}
-      <div
-        className="rounded-2xl border p-4 transition-colors"
-        style={{
-          backgroundColor: palette.bg,
-          borderColor: palette.border,
-          color: palette.ink,
-        }}
-      >
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <p
-              className="text-xs font-bold"
-              style={{ color: palette.accent }}
-            >
-              Auto-balanced Theme &amp; Cursor
-            </p>
-            <p className="mt-0.5 text-[13px]" style={{ color: palette.muted }}>
-              Cursor trail for <strong className="capitalize">{eventType}</strong>:{" "}
-              <strong>{cursorMeta.label}</strong>
-            </p>
-          </div>
-          <div className="flex items-center gap-2">
-            <span
-              className="rounded-full px-3 py-1 text-xs font-bold"
-              style={{
-                backgroundColor: palette.accent,
-                color: palette.accentOnText,
-              }}
-            >
-              Main button
-            </span>
-            <span
-              className="rounded-full px-3 py-1 text-xs font-bold"
-              style={{
-                backgroundColor: palette.secondaryDeep,
-                color: "#fff",
-              }}
-            >
-              Second colour
-            </span>
-          </div>
-        </div>
-      </div>
+      {look && <div className="cp-look" aria-hidden="true">{look}</div>}
     </div>
   );
 }

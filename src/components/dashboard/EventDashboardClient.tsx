@@ -68,6 +68,8 @@ import { GiftCatalogPicker } from "@/components/dashboard/GiftCatalogPicker";
 import { MUSIC_CATEGORIES, getAllowedTracks, getPreferredCategories } from "@/lib/music";
 import { TierLockCard } from "@/components/dashboard/TierLockCard";
 import { AddSheet, GiftShelf, GuestsTab, OutfitRack } from "@/components/dashboard/WorkTabs";
+import { announceColours } from "@/lib/colour-channel";
+import { TemplateArt, TemplateFonts } from "@/components/dashboard/TemplatePreview";
 import { DesignStudio } from "@/components/dashboard/DesignStudio";
 import { EventOverview } from "@/components/dashboard/EventOverview";
 import { Domes, Weave } from "@/components/event/ornaments";
@@ -655,6 +657,51 @@ export function EventDashboardClient({
   );
   const design = useMemo(() => resolveDesign(bundle.event), [bundle.event]);
 
+  // Colours save by themselves once the finger rests, always ending on the last pair picked
+  const [colourState, setColourState] = useState<"idle" | "saving" | "saved" | "failed">("idle");
+  const colourJob = useRef<{ want: [string, string] | null; busy: boolean; timer?: ReturnType<typeof setTimeout> }>({
+    want: null,
+    busy: false,
+  });
+  function pickColours(primary: string, secondary: string) {
+    setPrimaryColor(primary);
+    setSecondaryColor(secondary);
+    announceColours({ slug: bundle.event.slug, primaryColor: primary, secondaryColor: secondary });
+    const job = colourJob.current;
+    job.want = [primary, secondary];
+    setColourState("saving");
+    clearTimeout(job.timer);
+    job.timer = setTimeout(saveColours, 450);
+  }
+  async function saveColours() {
+    const job = colourJob.current;
+    if (job.busy || !job.want) return;
+    const [primary, secondary] = job.want;
+    job.want = null;
+    job.busy = true;
+    let ok = false;
+    try {
+      const res = await fetch(`/api/events/${bundle.event.slug}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ primaryColor: primary, secondaryColor: secondary }),
+      });
+      const data = await res.json();
+      ok = res.ok && Boolean(data.bundle);
+      if (ok) {
+        const { primaryColor: p, secondaryColor: s, colorSwatches } = data.bundle.event;
+        setBundle((b) => ({ ...b, event: { ...b.event, primaryColor: p, secondaryColor: s, colorSwatches } }));
+      }
+    } catch {
+      ok = false;
+    }
+    job.busy = false;
+    // Something newer was picked while this was on its way
+    if (job.want) return void saveColours();
+    if (!ok) job.want = [primary, secondary];
+    setColourState(ok ? "saved" : "failed");
+  }
+
   // Add wishlist gift form
   const [giftTitle, setGiftTitle] = useState("");
   const [giftCategory, setGiftCategory] = useState("Home");
@@ -767,19 +814,19 @@ export function EventDashboardClient({
     }),
     schedule,
   };
-  // Switches save by themselves, so only typed changes count as unsaved
-  const typed = JSON.stringify(details, (k, v) => (k.startsWith("enable") ? undefined : v));
+  // Switches and colours save by themselves, so only typed changes count as unsaved
+  const typed = JSON.stringify(details, (k, v) => (k.startsWith("enable") || k === "primaryColor" || k === "secondaryColor" ? undefined : v));
   const [savedTyped, setSavedTyped] = useState<string | null>(null);
   useEffect(() => {
     if (savedTyped === null) setSavedTyped(typed);
   }, [savedTyped, typed]);
   const unsaved = savedTyped !== null && savedTyped !== typed;
   useEffect(() => {
-    if (!unsaved) return;
+    if (!unsaved && colourState !== "saving" && colourState !== "failed") return;
     const warn = (e: BeforeUnloadEvent) => e.preventDefault();
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
-  }, [unsaved]);
+  }, [unsaved, colourState]);
 
   async function handleSaveDetails(e: React.FormEvent) {
     e.preventDefault();
@@ -1197,6 +1244,7 @@ export function EventDashboardClient({
         {/* ================= DETAILS, 2-COLOUR THEME & SCHEDULE ================= */}
         {tab === "details" && (
           <form onSubmit={handleSaveDetails} className="space-y-6">
+            <TemplateFonts />
             <div className="dk-tabs-scroll !mx-0 !mb-5 !mt-0 !block !px-0">
               <TabPills label="Event details" className="gap-1 rounded-full bg-[var(--ui-deep)] p-1" items={DETAILS_PARTS} active={part} onChange={setPart} />
             </div>
@@ -1225,20 +1273,55 @@ export function EventDashboardClient({
                 </label>
               </div>
             </section>
-            {/* 2-Colour Theme & Event Type */}
+            {/* Colours and event type */}
             <div hidden={part !== "look"}
               className="dk-card p-6"
               style={{ borderColor: palette.border }}
             >
               <h2 className="font-display text-2xl font-semibold">
-                Event Colours &amp; Type
+                Your two colours
               </h2>
               <p className="mt-1 text-[13px]" style={{ color: palette.muted }}>
-                Choose your event type and two colours. Both your guest site and this dashboard
-                adapt automatically, and your cursor trail matches the event type.
+                Slide each bar to the colour you want. This dashboard and your guest site change with it.
               </p>
 
-              <div className="mt-5 grid grid-cols-3 gap-2 sm:grid-cols-6">
+              <div className="mt-5">
+                <TwoColorPicker
+                  primaryColor={primaryColor}
+                  secondaryColor={secondaryColor}
+                  onChange={pickColours}
+                  look={
+                    <span className="tp">
+                      <Domes.Provider value={design.tradition === "muslim"}>
+                        <TemplateArt id={design.template} name={celebrantNames} uid="colours" />
+                      </Domes.Provider>
+                    </span>
+                  }
+                >
+                  <p role="status" className="min-h-[1.5em] text-sm text-[var(--ui-muted)]">
+                    {colourState === "saving" && "Saving your colours"}
+                    {colourState === "saved" && "Saved. Your guest site has these colours now."}
+                    {colourState === "failed" && (
+                      <>
+                        Your colours did not save.{" "}
+                        <button
+                          type="button"
+                          className="dk-link"
+                          onClick={() => {
+                            setColourState("saving");
+                            saveColours();
+                          }}
+                        >
+                          Try again
+                        </button>
+                      </>
+                    )}
+                  </p>
+                </TwoColorPicker>
+              </div>
+
+              <h3 className="mt-7 font-bold">What are you celebrating?</h3>
+              <div className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-6">
                 {(
                   [
                     ["wedding", "Wedding"],
@@ -1253,7 +1336,7 @@ export function EventDashboardClient({
                     key={key}
                     type="button"
                     onClick={() => setEventType(key)}
-                    className="rounded-xl border px-3 py-2 text-[13px] font-bold mk-press"
+                    className="rounded-xl border px-1 py-2 text-[13px] font-bold mk-press"
                     style={
                       eventType === key
                         ? {
@@ -1269,17 +1352,6 @@ export function EventDashboardClient({
                 ))}
               </div>
 
-              <div className="mt-5">
-                <TwoColorPicker
-                  primaryColor={primaryColor}
-                  secondaryColor={secondaryColor}
-                  eventType={eventType}
-                  onChange={(p, s) => {
-                    setPrimaryColor(p);
-                    setSecondaryColor(s);
-                  }}
-                />
-              </div>
             </div>
 
             {/* Event Details */}
