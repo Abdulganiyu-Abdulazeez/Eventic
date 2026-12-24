@@ -1,3 +1,4 @@
+import { parseTradition } from "@/lib/event-design";
 import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import { requireHostApi } from "@/lib/auth";
@@ -113,6 +114,7 @@ export async function POST(request: Request) {
         planTier: plan.id,
         discountCode: cleanCode,
         weddingMusicStyle: body.weddingMusicStyle,
+        tradition: parseTradition(body.tradition),
       },
     }).catch(() => {});
 
@@ -136,6 +138,7 @@ export async function POST(request: Request) {
       hostEmail: auth.session.email,
       hostPhone: body.hostPhone ? String(body.hostPhone) : undefined,
       paystackReference: reference,
+      tradition: parseTradition(body.tradition),
       weddingMusicStyle:
         body.weddingMusicStyle === "muslim" ||
         body.weddingMusicStyle === "christian" ||

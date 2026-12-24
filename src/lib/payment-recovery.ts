@@ -1,3 +1,4 @@
+import { parseTradition } from "@/lib/event-design";
 import { verifyPaystackTransaction } from "@/lib/paystack";
 import {
   createCashGift,
@@ -208,6 +209,7 @@ export async function verifyAndFulfillPayment(
           hostEmail,
           hostPhone: payload.hostPhone ? String(payload.hostPhone) : undefined,
           paystackReference: cleanRef,
+          tradition: parseTradition(payload.tradition),
           weddingMusicStyle:
             payload.weddingMusicStyle === "muslim" ||
             payload.weddingMusicStyle === "christian" ||
