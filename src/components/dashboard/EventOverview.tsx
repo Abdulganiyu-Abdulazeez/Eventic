@@ -8,6 +8,7 @@ import {
   WALL_COPY,
   getTemplate,
   type ResolvedDesign,
+  EVENT_TIME_ZONE,
 } from "@/lib/event-design";
 import { getTierEntitlements, TIER_LABELS } from "@/lib/plan-tiers";
 import {
@@ -115,7 +116,7 @@ export function EventOverview({
           <div className="min-w-0">
             <h2 className="font-display" style={{ "--n": Math.max(...event.celebrantNames.split(/\s+/).map((w) => w.length)) } as React.CSSProperties}>{event.celebrantNames}</h2>
             <p className="mt-3 text-[15px]">
-              {new Date(event.eventDate).toLocaleDateString("en-NG", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}
+              {new Date(event.eventDate).toLocaleDateString("en-NG", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: EVENT_TIME_ZONE })}
               , {event.venueName}
             </p>
           </div>
