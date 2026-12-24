@@ -31,7 +31,7 @@ import {
   type SessionUser,
 } from "@/lib/types";
 import { deriveEventPalette, paletteVars } from "@/lib/theme-engine";
-import { resolveDesign } from "@/lib/event-design";
+import { EVENT_TIME_ZONE, resolveDesign } from "@/lib/event-design";
 import { CountUp, Magnetic, OriginMenu, ProgressButton } from "@/components/motion/kit";
 import { MainPicture } from "@/components/event/Flyer";
 import "@/components/event/event-templates.css";
@@ -705,7 +705,7 @@ export function HostDashboardOverviewClient({
                   </div>
                   <h2 className="font-display !text-[clamp(2.1rem,4.6vw,4rem)]">{event.title}</h2>
                   <p className="mt-3">
-                    {new Date(event.eventDate).toLocaleDateString("en-NG", { day: "numeric", month: "long", year: "numeric" })}
+                    {new Date(event.eventDate).toLocaleDateString("en-NG", { day: "numeric", month: "long", year: "numeric", timeZone: EVENT_TIME_ZONE })}
                     , {event.venueName}, {event.city}
                   </p>
                   <p className="mt-1 text-[15px] text-[var(--ui-muted)]">
