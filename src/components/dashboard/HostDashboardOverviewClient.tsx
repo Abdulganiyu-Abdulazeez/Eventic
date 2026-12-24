@@ -31,7 +31,7 @@ import {
   type SessionUser,
 } from "@/lib/types";
 import { deriveEventPalette, paletteVars } from "@/lib/theme-engine";
-import { EVENT_TIME_ZONE, resolveDesign } from "@/lib/event-design";
+import { EVENT_TIME_ZONE, TRADITIONS, resolveDesign, type Tradition } from "@/lib/event-design";
 import { CountUp, Magnetic, OriginMenu, ProgressButton } from "@/components/motion/kit";
 import { MainPicture } from "@/components/event/Flyer";
 import "@/components/event/event-templates.css";
@@ -119,9 +119,7 @@ export function HostDashboardOverviewClient({
     urlPlan && ["celebration", "royal", "grand"].includes(urlPlan) ? urlPlan : "royal"
   );
   const [eventType, setEventType] = useState<EventType>("wedding");
-  const [weddingMusicStyle, setWeddingMusicStyle] = useState<
-    "christian" | "muslim" | "general"
-  >("general");
+  const [tradition, setTradition] = useState<Tradition>("general");
   const [title, setTitle] = useState("");
   const [titleManual, setTitleManual] = useState(false);
   const [celebrantNames, setCelebrantNames] = useState(session.fullName || "");
@@ -501,7 +499,9 @@ export function HostDashboardOverviewClient({
       primaryColor,
       secondaryColor,
       planTier,
-      weddingMusicStyle: eventType === "wedding" ? weddingMusicStyle : undefined,
+      tradition,
+      // The faith also picks the first song on a wedding site
+      weddingMusicStyle: eventType === "wedding" ? (tradition === "mixed" ? "general" : tradition) : undefined,
       discountCode: appliedDiscount?.valid ? appliedDiscount.code : undefined,
     }),
     [
@@ -519,7 +519,7 @@ export function HostDashboardOverviewClient({
       primaryColor,
       secondaryColor,
       planTier,
-      weddingMusicStyle,
+      tradition,
       appliedDiscount,
     ]
   );
@@ -801,43 +801,36 @@ export function HostDashboardOverviewClient({
                   </div>
                 </div>
 
-                {eventType === "wedding" && (
-                  <div>
-                    <label className="block text-[13px] font-semibold">
-                      Wedding music style
-                    </label>
-                    <p className="mt-0.5 text-xs" style={{ color: palette.muted }}>
-                      We&apos;ll play the most popular song in this style on your site by default. You can change it anytime.
-                    </p>
-                    <div className="mt-2 grid grid-cols-3 gap-2">
-                      {(
-                        [
-                          ["christian", "Christian"],
-                          ["muslim", "Muslim"],
-                          ["general", "General"],
-                        ] as const
-                      ).map(([key, label]) => (
-                        <button
-                          key={key}
-                          type="button"
-                          onClick={() => setWeddingMusicStyle(key)}
-                          className="rounded-xl border px-3 py-2 text-[13px] font-bold mk-press"
-                          style={
-                            weddingMusicStyle === key
-                              ? {
-                                  backgroundColor: palette.accent,
-                                  borderColor: palette.accent,
-                                  color: palette.accentOnText,
-                                }
-                              : { borderColor: palette.border }
-                          }
-                        >
-                          {label}
-                        </button>
-                      ))}
-                    </div>
+                <div role="group" aria-labelledby="setup-tradition">
+                  <p id="setup-tradition" className="text-[13px] font-bold" style={{ color: palette.muted }}>
+                    What kind of celebration is it?
+                  </p>
+                  <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                    {TRADITIONS.map((t) => (
+                      <button
+                        key={t.id}
+                        type="button"
+                        aria-pressed={tradition === t.id}
+                        onClick={() => setTradition(t.id)}
+                        className="rounded-xl border px-3 py-2 text-[13px] font-bold mk-press"
+                        style={
+                          tradition === t.id
+                            ? {
+                                backgroundColor: palette.accent,
+                                borderColor: palette.accent,
+                                color: palette.accentOnText,
+                              }
+                            : { borderColor: palette.border }
+                        }
+                      >
+                        {t.label}
+                      </button>
+                    ))}
                   </div>
-                )}
+                  <p className="mt-2 text-xs" style={{ color: palette.muted }}>
+                    {TRADITIONS.find((t) => t.id === tradition)!.hint} You can change it anytime.
+                  </p>
+                </div>
 
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div>
@@ -1066,7 +1059,7 @@ export function HostDashboardOverviewClient({
                           key={plan.id}
                           type="button"
                           onClick={() => setPlanTier(plan.id)}
-                          className="flex w-full items-start justify-between rounded-2xl border p-3.5 text-left mk-press"
+                          className="flex w-full items-start justify-between gap-3 !whitespace-normal rounded-2xl border p-3.5 text-left mk-press"
                           style={{
                             borderColor: active
                               ? palette.secondary
@@ -1076,7 +1069,7 @@ export function HostDashboardOverviewClient({
                               : "transparent",
                           }}
                         >
-                          <div>
+                          <div className="min-w-0">
                             <p className="font-display text-base font-semibold">
                               {plan.name}
                             </p>
