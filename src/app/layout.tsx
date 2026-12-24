@@ -4,7 +4,7 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "Eventic — Event Websites, Gift Registries & Matching Outfits",
   description:
-    "Create a dedicated website for your wedding, birthday, or celebration. Guests book seats, pledge wishlist or off-list gifts, send instant cash straight to your bank, and book matching event outfits.",
+    "Create a dedicated website for your wedding, birthday, or celebration. Guests book seats, leave duas and prayers, choose gifts from your list, and book matching event outfits.",
 };
 
 export default function RootLayout({
