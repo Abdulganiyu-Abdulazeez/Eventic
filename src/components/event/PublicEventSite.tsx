@@ -53,6 +53,7 @@ import { EventHero } from "@/components/event/EventHero";
 import { EventOpening } from "@/components/event/EventOpening";
 import { EventProgramme } from "@/components/event/EventProgramme";
 import { FlyerArt, MainPicture, PictureOrType } from "./Flyer";
+import { uploadFile } from "@/lib/upload-client";
 import { DuasWall } from "@/components/event/DuasWall";
 import { Heading } from "@/components/event/Heading";
 import { useEventMotion } from "@/components/event/useEventMotion";
@@ -570,12 +571,7 @@ export function PublicEventSite({
   async function handleCustomPhotoUpload(file: File) {
     setUploadingCustomPhoto(true);
     try {
-      const fd = new FormData();
-      fd.append("file", file);
-      const res = await fetch("/api/uploads", { method: "POST", body: fd });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Upload failed");
-      setCustomItemImage(data.url);
+      setCustomItemImage(await uploadFile(file));
     } catch (err) {
       showToast(err instanceof Error ? err.message : "Photo upload failed.");
     } finally {

@@ -6,28 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createServiceClient } from "@/lib/supabase/admin";
 import { requireHostApi } from "@/lib/auth";
 import { isSupabaseAuthMode } from "@/lib/security";
-
-const ALLOWED_IMAGE_TYPES: Record<string, string> = {
-  "image/jpeg": ".jpg",
-  "image/png": ".png",
-  "image/webp": ".webp",
-  "image/gif": ".gif",
-};
-
-const ALLOWED_AUDIO_TYPES: Record<string, string> = {
-  "audio/mpeg": ".mp3",
-  "audio/mp3": ".mp3",
-  "audio/mp4": ".m4a",
-  "audio/x-m4a": ".m4a",
-  "audio/wav": ".wav",
-  "audio/x-wav": ".wav",
-  "audio/ogg": ".ogg",
-  "audio/aac": ".aac",
-  "audio/webm": ".webm",
-};
-
-const MAX_IMAGE_BYTES = 5 * 1024 * 1024; // 5MB
-const MAX_AUDIO_BYTES = 15 * 1024 * 1024; // 15MB
+import { checkUpload, uploadType } from "@/lib/upload-rules";
 
 export async function POST(request: Request) {
   try {
@@ -38,20 +17,12 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "No file provided." }, { status: 400 });
     }
 
-    const imageExt = ALLOWED_IMAGE_TYPES[file.type];
-    const audioExt = ALLOWED_AUDIO_TYPES[file.type];
-    const isAudio = !imageExt && Boolean(audioExt);
-    const ext = imageExt || audioExt;
-
-    if (!ext) {
-      return NextResponse.json(
-        {
-          error:
-            "Unsupported format. Upload JPG/PNG/WebP/GIF images or MP3/M4A/WAV/OGG audio.",
-        },
-        { status: 400 }
-      );
+    const type = uploadType(file);
+    const check = checkUpload(type, file.size);
+    if (!check.ok) {
+      return NextResponse.json({ error: check.error }, { status: 400 });
     }
+    const { isAudio, ext } = check;
 
     // Guests may upload gift photos; audio (event music) is host-only.
     if (isAudio) {
@@ -65,19 +36,7 @@ export async function POST(request: Request) {
     }
 
     // Content type is derived from the allowlist, never from the file name.
-    const contentType = file.type;
-
-    const limit = isAudio ? MAX_AUDIO_BYTES : MAX_IMAGE_BYTES;
-    if (file.size > limit) {
-      return NextResponse.json(
-        {
-          error: isAudio
-            ? "Audio file is too large. Maximum size is 15MB."
-            : "Image is too large. Maximum size is 5MB.",
-        },
-        { status: 400 }
-      );
-    }
+    const contentType = type;
 
     const arrayBuffer = await file.arrayBuffer();
     const buffer = Buffer.from(arrayBuffer);

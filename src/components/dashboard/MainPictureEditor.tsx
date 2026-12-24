@@ -12,6 +12,8 @@ import {
   type ResolvedDesign,
   type TemplateId,
 } from "@/lib/event-design";
+import { uploadFile } from "@/lib/upload-client";
+import { MAX_IMAGE_MB } from "@/lib/upload-rules";
 import { FlyerArt, MainPicture, type FlyerShape } from "@/components/event/Flyer";
 import { ArchDefs } from "@/components/event/ornaments";
 import { HoldToConfirm, TabPills, type PillItem } from "@/components/motion/kit";
@@ -67,12 +69,8 @@ export function MainPictureEditor({
     if (!file) return;
     setUploading(true);
     try {
-      const fd = new FormData();
-      fd.append("file", file);
-      const res = await fetch("/api/uploads", { method: "POST", body: fd });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error);
-      await change({ mainPicture: "photo" }, "picture", "Your picture is on your site.", data.url);
+      const url = await uploadFile(file);
+      await change({ mainPicture: "photo" }, "picture", "Your picture is on your site.", url);
     } catch (err) {
       notify(err instanceof Error && err.message ? err.message : "That picture did not upload. Try again.");
     } finally {
@@ -227,7 +225,7 @@ export function MainPictureEditor({
                 </HoldToConfirm>
               )}
             </div>
-            <p className="text-sm text-[var(--ui-muted)]">Up to 5MB.</p>
+            <p className="text-sm text-[var(--ui-muted)]">Up to {MAX_IMAGE_MB}MB.</p>
           </div>
         )}
       </div>

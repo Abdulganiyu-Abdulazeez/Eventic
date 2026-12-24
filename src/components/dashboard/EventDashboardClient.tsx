@@ -59,7 +59,8 @@ import {
   getUpgradeDifferenceNgn,
   TIER_LABELS,
 } from "@/lib/plan-tiers";
-import { createClient as createSupabaseBrowserClient } from "@/lib/supabase/client";
+import { uploadFile } from "@/lib/upload-client";
+import { MAX_AUDIO_MB } from "@/lib/upload-rules";
 import { TwoColorPicker } from "@/components/TwoColorPicker";
 import { SectionToggleBanner } from "@/components/dashboard/SectionToggleBanner";
 import { PlanUpgradeModal } from "@/components/dashboard/PlanUpgradeModal";
@@ -547,44 +548,9 @@ export function EventDashboardClient({
       openUpgradeModal("royal");
       return;
     }
-    if (file.size > 20 * 1024 * 1024) {
-      showToast("Audio file must be 20MB or smaller.");
-      return;
-    }
     setUploadingCustomAudio(true);
     try {
-      let uploadedUrl = "";
-      const sb = createSupabaseBrowserClient();
-      if (sb) {
-        const ext = file.name.includes(".")
-          ? `.${file.name.split(".").pop()?.toLowerCase()}`
-          : ".mp3";
-        const safePath = `host-music/${bundle.event.slug}-${Date.now()}-${Math.random()
-          .toString(36)
-          .slice(2, 8)}${ext}`;
-        const { error: upErr } = await sb.storage
-          .from("event-uploads")
-          .upload(safePath, file, {
-            contentType: file.type || "audio/mpeg",
-            upsert: true,
-          });
-        if (!upErr) {
-          const { data } = sb.storage.from("event-uploads").getPublicUrl(safePath);
-          uploadedUrl = data.publicUrl;
-        }
-      }
-
-      if (!uploadedUrl) {
-        const fd = new FormData();
-        fd.append("file", file);
-        const res = await fetch("/api/uploads", { method: "POST", body: fd });
-        const data = await res.json();
-        if (!res.ok || !data.url) {
-          throw new Error(data.error || "Audio upload failed.");
-        }
-        uploadedUrl = data.url;
-      }
-
+      const uploadedUrl = await uploadFile(file);
       setAudioUrl(uploadedUrl);
       const saveRes = await fetch(`/api/events/${bundle.event.slug}`, {
         method: "PATCH",
@@ -874,12 +840,7 @@ export function EventDashboardClient({
   ) {
     setBusy(true);
     try {
-      const fd = new FormData();
-      fd.append("file", file);
-      const res = await fetch("/api/uploads", { method: "POST", body: fd });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Upload failed");
-      onDone(data.url);
+      onDone(await uploadFile(file));
       showToast("Photo uploaded.");
     } catch (err) {
       showToast(err instanceof Error ? err.message : "Upload failed");
@@ -1822,7 +1783,7 @@ export function EventDashboardClient({
                               className="text-xs font-bold"
                               style={{ color: palette.muted }}
                             >
-                              Upload your own song (.mp3, .m4a, .wav — up to 20MB)
+                              Upload your own song (.mp3, .m4a, .wav — up to {MAX_AUDIO_MB}MB)
                             </label>
                             <label
                               className="inline-flex cursor-pointer items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold mk-press hover:opacity-90"

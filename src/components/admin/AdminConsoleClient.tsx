@@ -44,7 +44,8 @@ import { formatDiscountLabel, formatDiscountScope } from "@/lib/discounts";
 import { deriveEventPalette, paletteVars } from "@/lib/theme-engine";
 import { CountUp, HoldToConfirm, ProgressButton, SearchExpand, SquashToggle, TabPills } from "@/components/motion/kit";
 import "@/components/dashboard/dashboard.css";
-import { createClient as createBrowserSupabase, isSupabaseConfigured } from "@/lib/supabase/client";
+import { uploadFile } from "@/lib/upload-client";
+import { MAX_AUDIO_MB } from "@/lib/upload-rules";
 import { LogoutButton } from "@/components/LogoutButton";
 import { MUSIC_CATEGORIES as LIBRARY_MUSIC_CATEGORIES } from "@/lib/music";
 
@@ -152,10 +153,6 @@ export function AdminConsoleClient({
 
   async function handleAdminAudioFileUpload(file: File) {
     setMusicFormError(null);
-    if (file.size > 20 * 1024 * 1024) {
-      setMusicFormError("Audio file must be under 20MB.");
-      return;
-    }
     setUploadingAudio(true);
     try {
       // Auto-fill title from filename if blank
@@ -168,38 +165,7 @@ export function AdminConsoleClient({
         );
       }
 
-      // Direct browser upload to Supabase Storage avoids Vercel's 4.5MB API body cap for full MP3s
-      if (isSupabaseConfigured()) {
-        const sb = createBrowserSupabase();
-        if (sb) {
-          const ext = file.name.includes(".")
-            ? `.${file.name.split(".").pop()?.toLowerCase()}`
-            : ".mp3";
-          const safePath = `music/track-${Date.now()}-${Math.random()
-            .toString(36)
-            .slice(2, 8)}${ext}`;
-          const { error: upErr } = await sb.storage
-            .from("event-uploads")
-            .upload(safePath, file, {
-              contentType: file.type || "audio/mpeg",
-              upsert: true,
-            });
-          if (!upErr) {
-            const { data } = sb.storage.from("event-uploads").getPublicUrl(safePath);
-            setMusicAudioUrl(data.publicUrl);
-            notify("Audio file uploaded to storage.");
-            return;
-          }
-        }
-      }
-
-      // Fallback via /api/uploads (local dev mode or smaller files)
-      const fd = new FormData();
-      fd.append("file", file);
-      const res = await fetch("/api/uploads", { method: "POST", body: fd });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Audio upload failed.");
-      setMusicAudioUrl(data.url);
+      setMusicAudioUrl(await uploadFile(file));
       notify("Audio file uploaded.");
     } catch (err) {
       setMusicFormError(
@@ -1385,7 +1351,7 @@ Delete
 
               <div>
                 <label className="block text-[13px] font-semibold">
-                  Audio File (.mp3, .m4a, .wav, .ogg — up to 20MB) *
+                  Audio File (.mp3, .m4a, .wav, .ogg — up to {MAX_AUDIO_MB}MB) *
                 </label>
                 <div className="mt-1.5 flex items-center gap-2">
                   <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-dashed border-[var(--ui-line)] bg-[var(--ui-deep)] px-4 py-2.5 text-[13px] font-bold text-[var(--ui-ink)] mk-press hover:bg-[var(--ui-raised)]">
