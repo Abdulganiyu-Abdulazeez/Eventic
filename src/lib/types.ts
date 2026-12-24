@@ -1,3 +1,5 @@
+import type { EventDesign } from "./event-design";
+
 export type EventType =
   | "wedding"
   | "birthday"
@@ -222,6 +224,19 @@ export interface EventRecord {
   coordinatorEmails?: string[];
   isPublished: boolean;
   isDemo?: boolean;
+  /** Template, host prayers and text flyer. Unset means the default for the event type. */
+  design?: EventDesign;
+  createdAt: string;
+}
+
+export interface GuestDua {
+  id: string;
+  eventId: string;
+  guestName: string;
+  message: string;
+  isAnonymous: boolean;
+  isHidden: boolean;
+  ameenCount: number;
   createdAt: string;
 }
 
@@ -350,6 +365,7 @@ export interface FullEventBundle {
   outfitOrders: OutfitOrder[];
   rsvps: RsvpRecord[];
   coordinators?: EventCoordinator[];
+  duas?: GuestDua[];
 }
 
 export interface HostAccount {
@@ -402,7 +418,7 @@ export function getPricingPlans(settings?: PlatformSettings): PricingPlan[] {
       features: [
         "Personal event link (/your-hashtag) & up to 250 guest seats",
         "Gift wishlist plus guest off-list photo uploads",
-        "Instant cash gifts & date pledges straight to your bank",
+        "Contributions towards gifts, paid by card through Paystack",
         "Order of events, dress code & auto Google Maps directions",
         "1 song per music category (1 host user)",
       ],
