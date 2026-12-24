@@ -1,16 +1,20 @@
-import type { CSSProperties } from "react";
+"use client";
+
+import { useContext, type CSSProperties } from "react";
 import type { EventRecord } from "@/lib/types";
-import { realImage, resolveFlyer, resolveHero, type EventFlyer, type TemplateId } from "@/lib/event-design";
+import { realImage, resolveDesign, resolveFlyer, resolveHero, type EventFlyer, type TemplateId } from "@/lib/event-design";
 import { SkeletonImage } from "@/components/motion/kit";
-import { Bunting, Burst, Lantern, StarLattice, Vine, Weave } from "./ornaments";
+import { Curtain } from "./Curtain";
+import { Bunting, Burst, Domes, FramePattern, Lantern, Vine, Weave } from "./ornaments";
 import "./flyer.css";
 
 /** The space the flyer sits in. Arches and ovals lose their corners, so text keeps clear of them. */
-export type FlyerShape = "full" | "arch" | "oval" | "card" | "banner";
+export type FlyerShape = "full" | "arch" | "frame" | "oval" | "card" | "banner";
 
 const SAFE: Record<FlyerShape, [width: number, height: number]> = {
   full: [50, 12],
   arch: [66, 40],
+  frame: [74, 50],
   oval: [68, 40],
   card: [80, 46],
   banner: [78, 50],
@@ -32,8 +36,16 @@ export function setLines(text: string, across = 1.7): string[] {
   return lines;
 }
 
-function Backdrop({ template, look, uid, bunting }: { template: TemplateId; look: number; uid: string; bunting: boolean }) {
-  if (template === "velvet") return <span className="fl-folds" />;
+function Backdrop({ template, look, uid, shape }: { template: TemplateId; look: number; uid: string; shape: FlyerShape }) {
+  if (template === "velvet") {
+    return (
+      <>
+        {/* The hero already hangs curtains at its sides, so its flyer is the lit stage between them */}
+        {look % 2 === 0 && shape !== "full" && <Curtain side="both" folds={7} className="fl-fill" />}
+        <span className="fl-folds" />
+      </>
+    );
+  }
   if (template === "loom") {
     return (
       <>
@@ -45,7 +57,7 @@ function Backdrop({ template, look, uid, bunting }: { template: TemplateId; look
   if (template === "mihrab") {
     return (
       <>
-        <StarLattice className="fl-lattice" cols={look % 2 ? 5 : 8} rows={look % 2 ? 6 : 9} />
+        <FramePattern className="fl-lattice" cols={look % 2 ? 5 : 8} rows={look % 2 ? 6 : 9} />
         <Lantern style={{ left: "50%", height: "24%", marginLeft: -30 }} className="fl-lantern" />
       </>
     );
@@ -63,7 +75,7 @@ function Backdrop({ template, look, uid, bunting }: { template: TemplateId; look
     <>
       <span className="fl-rays" />
       <Burst points={14 + look * 2} className="fl-burst" />
-      {bunting && <Bunting flags={9} />}
+      {shape !== "card" && <Bunting flags={9} />}
     </>
   );
 }
@@ -72,7 +84,7 @@ function Backdrop({ template, look, uid, bunting }: { template: TemplateId; look
 export function FlyerArt({
   template,
   uid,
-  shape = "card",
+  shape: asked = "card",
   look = 0,
   top,
   main,
@@ -91,6 +103,9 @@ export function FlyerArt({
   bare?: boolean;
   className?: string;
 }) {
+  // An arch only stays an arch inside a Muslim event
+  const domes = useContext(Domes);
+  const shape = asked === "arch" && !domes ? "frame" : asked;
   const lines = setLines(main, shape === "banner" ? 4 : 1.7);
   const longest = Math.max(2, ...lines.map((l) => l.length));
   const [w, h] = SAFE[shape];
@@ -103,11 +118,12 @@ export function FlyerArt({
       data-t={template}
       data-shape={shape}
       data-look={look}
+      data-domes={domes || undefined}
       role={bare ? undefined : "img"}
       aria-hidden={bare || undefined}
       aria-label={bare ? undefined : [top, main.replace(/\n/g, " "), foot].filter(Boolean).join(". ")}
     >
-      <Backdrop template={template} look={look} uid={uid} bunting={shape !== "card"} />
+      <Backdrop template={template} look={look} uid={uid} shape={shape} />
       {!bare && (
         <div className="fl-copy" style={size}>
           {top && <span className="fl-top">{top}</span>}
@@ -142,18 +158,22 @@ export function MainPicture({
   flyer?: EventFlyer;
   bare?: boolean;
 }) {
+  const around = useContext(Domes);
+  const domes = around ?? resolveDesign(event).tradition === "muslim";
   const hero = flyer ? undefined : resolveHero(event);
   const f = resolveFlyer(event, flyer, template);
   const art = (hide?: boolean) => (
+    <Domes.Provider value={domes}>
     <FlyerArt
       template={template} uid={uid} shape={shape} look={f.look} top={f.top} main={f.main} foot={f.foot}
       bare={hide} className="h-full w-full"
     />
+    </Domes.Provider>
   );
   if (!hero) return <div className={className}>{art(bare)}</div>;
   if (hero.fit === "whole" && !bare) {
     return (
-      <div className={`fl-whole ${className}`} data-shape={shape}>
+      <div className={`fl-whole ${className}`} data-shape={shape === "arch" && !domes ? "frame" : shape}>
         {art(true)}
         <SkeletonImage src={hero.url} alt={`${event.title} flyer`} className="fl-whole-img" imgClassName="!object-contain" />
       </div>

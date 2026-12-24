@@ -97,7 +97,7 @@ export default async function HomePage() {
             </div>
           </div>
 
-          <div className="lg:col-span-5">
+          <div className="min-w-0 lg:col-span-5">
             <TemplateTheatre />
           </div>
         </div>
@@ -112,7 +112,8 @@ export default async function HomePage() {
             </h2>
             <p className="mt-2 text-sm text-[#5C3D2E]">
               Test booking a seat, pledging a gift, uploading a custom gift photo, and ordering
-              matching outfits. Both demos return you right back here when you&apos;re done.
+              matching outfits. Both demos return you right back here when you&apos;re done. You are seeing the Grand plan, with the
+              floating icons and the cursor effect.
             </p>
           </div>
 
@@ -132,6 +133,9 @@ export default async function HomePage() {
               <ArrowRight className="h-4 w-4" />
             </Link>
           </div>
+        </div>
+        <div className="mx-auto mt-10 hidden max-w-6xl lg:block">
+          <TemplateTheatre device="laptop" />
         </div>
       </section>
 
@@ -187,7 +191,7 @@ export default async function HomePage() {
               {
                 icon: Palette,
                 title: "Five designs in your two colours",
-                desc: "Velvet curtains, woven aso-oke, a carved mihrab, a moonlit garden or a full carnival. Your site and your dashboard both take on your colours.",
+                desc: "Velvet curtains, woven aso-oke, a framed portrait (or a carved mihrab for Muslim events), a moonlit garden or a full carnival. Your site and your dashboard both take on your colours.",
               },
             ].map((item) => {
               const Icon = item.icon;

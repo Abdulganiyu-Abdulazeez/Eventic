@@ -70,7 +70,7 @@ import { TierLockCard } from "@/components/dashboard/TierLockCard";
 import { AddSheet, GiftShelf, GuestsTab, OutfitRack } from "@/components/dashboard/WorkTabs";
 import { DesignStudio } from "@/components/dashboard/DesignStudio";
 import { EventOverview } from "@/components/dashboard/EventOverview";
-import { Weave } from "@/components/event/ornaments";
+import { Domes, Weave } from "@/components/event/ornaments";
 import { resolveDesign } from "@/lib/event-design";
 import {
   HoldToConfirm,
@@ -2410,7 +2410,9 @@ export function EventDashboardClient({
               </div>
             </div>
 
-            <GiftShelf gifts={wishlistGifts} template={design.template} onRemove={handleDeleteGift} />
+            <Domes.Provider value={design.tradition === "muslim"}>
+              <GiftShelf gifts={wishlistGifts} template={design.template} onRemove={handleDeleteGift} />
+            </Domes.Provider>
 
             <GiftCatalogPicker
               open={giftCatalogOpen}

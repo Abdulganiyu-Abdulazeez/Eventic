@@ -87,6 +87,7 @@ import type {
   UserAccount,
 } from "./types";
 import { normalizeDiscountCode } from "./discounts";
+import type { Tradition } from "./event-design";
 import { pickDefaultTrack, type WeddingMusicStyle } from "./music";
 import {
   getCatalogImageUrl,
@@ -719,6 +720,8 @@ export async function createEvent(input: {
   discountAmountNgn?: number;
   /** Wedding music preference used to pick the default song */
   weddingMusicStyle?: WeddingMusicStyle;
+  /** Muslim, Christian, mixed or general. Decides the shapes and words the site starts with. */
+  tradition?: Tradition;
 }): Promise<FullEventBundle> {
   // Check idempotency by Paystack reference first
   if (input.paystackReference) {
@@ -871,6 +874,7 @@ export async function createEvent(input: {
     discountCode: input.discountCode,
     discountAmountNgn: input.discountAmountNgn,
     isPublished: !settings.requireHostApproval,
+    design: input.tradition ? { tradition: input.tradition } : undefined,
   };
 
   // Production Supabase path: keep auth.uid() intact and NEVER touch local filesystem

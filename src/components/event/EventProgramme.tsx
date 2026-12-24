@@ -1,7 +1,8 @@
 import type { ScheduleItem } from "@/lib/types";
 import type { TemplateId } from "@/lib/event-design";
 import { Heading } from "./Heading";
-import { ArchOutline, Vine } from "./ornaments";
+import { Curtain } from "./Curtain";
+import { FrameLines, Vine } from "./ornaments";
 
 export function EventProgramme({ items, template }: { items: ScheduleItem[]; template: TemplateId }) {
   if (!items.length) return null;
@@ -11,6 +12,9 @@ export function EventProgramme({ items, template }: { items: ScheduleItem[]; tem
     return (
       <section id="programme" className="ev-sec ev-acts" data-acts style={{ "--acts": items.length } as React.CSSProperties}>
         <div className="ev-acts-pin">
+          <span className="ev-beam ev-beam-c" />
+          <Curtain side="l" className="ev-tieback ev-tieback-l" />
+          <Curtain side="r" className="ev-tieback ev-tieback-r" />
           <Heading>{title}</Heading>
           <ol className="ev-acts-track" data-acts-track>
             {items.map((it) => (
@@ -55,7 +59,7 @@ export function EventProgramme({ items, template }: { items: ScheduleItem[]; tem
           <ol className="ev-arches">
             {items.map((it) => (
               <li key={it.id} data-reveal>
-                <ArchOutline className="ev-arches-line" />
+                <FrameLines className="ev-arches-line" />
                 <time>{it.timeLabel}</time>
                 <h3>{it.title}</h3>
                 <p>{it.description}</p>

@@ -22,6 +22,8 @@ interface EventCursorEffectProps {
   eventType: EventType;
   primaryColor: string;
   secondaryColor: string;
+  /** The landing page demo moves the pointer itself, so touch screens show it too. */
+  demo?: boolean;
 }
 
 /**
@@ -33,6 +35,7 @@ export function EventCursorEffect({
   eventType,
   primaryColor,
   secondaryColor,
+  demo = false,
 }: EventCursorEffectProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const haloRef = useRef<HTMLDivElement | null>(null);
@@ -43,7 +46,7 @@ export function EventCursorEffect({
     if (typeof window === "undefined") return;
     const finePointer = window.matchMedia("(pointer: fine)").matches;
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (!finePointer || reducedMotion) return;
+    if ((!finePointer && !demo) || reducedMotion) return;
 
     const canvas = canvasRef.current;
     const halo = haloRef.current;
@@ -291,7 +294,7 @@ export function EventCursorEffect({
       window.removeEventListener("mouseup", onUp);
       document.removeEventListener("mouseleave", onLeave);
     };
-  }, [effect.id, primaryColor, secondaryColor]);
+  }, [effect.id, primaryColor, secondaryColor, demo]);
 
   return (
     <>
@@ -303,7 +306,7 @@ export function EventCursorEffect({
       <div
         ref={haloRef}
         aria-hidden="true"
-        className="pointer-events-none fixed left-0 top-0 z-[71] hidden h-9 w-9 rounded-full opacity-0 transition-[opacity,background-color] duration-200 md:block"
+        className={`pointer-events-none fixed left-0 top-0 z-[71] h-9 w-9 rounded-full opacity-0 transition-[opacity,background-color] duration-200 ${demo ? "" : "hidden md:block"}`}
         style={{
           border: `1.5px solid ${primaryColor}`,
           boxShadow: `0 0 18px ${secondaryColor}55, inset 0 0 10px ${primaryColor}22`,
@@ -314,7 +317,7 @@ export function EventCursorEffect({
       <div
         ref={dotRef}
         aria-hidden="true"
-        className="pointer-events-none fixed left-0 top-0 z-[72] hidden h-2 w-2 rounded-full opacity-0 transition-opacity duration-150 md:block"
+        className={`pointer-events-none fixed left-0 top-0 z-[72] h-2 w-2 rounded-full opacity-0 transition-opacity duration-150 ${demo ? "" : "hidden md:block"}`}
         style={{
           backgroundColor: primaryColor,
           boxShadow: `0 0 8px ${secondaryColor}`,

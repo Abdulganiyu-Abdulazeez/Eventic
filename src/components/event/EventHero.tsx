@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Gift, Ticket } from "lucide-react";
 import type { EventRecord } from "@/lib/types";
 import { EVENT_TIME_ZONE, splitNames, type TemplateId } from "@/lib/event-design";
+import { Curtain } from "./Curtain";
 import { MainPicture, type FlyerShape } from "./Flyer";
 import { Magnetic, VelocityTilt } from "@/components/motion/kit";
-import { ArchDefs, ArchOutline, Bunting, Burst, Lantern, StarLattice, Vine, Weave } from "./ornaments";
+import { Bunting, Burst, FrameDefs, FrameLines, FramePattern, Lantern, Sprig, Vine, Weave } from "./ornaments";
 
 export function Countdown({ targetIso }: { targetIso: string }) {
   const [now, setNow] = useState<number | null>(null);
@@ -55,6 +56,7 @@ export function EventHero({
   onGifts: () => void;
   sideNav?: ReactNode;
 }) {
+  const hung = useRef({ open: 1 });
   const names = splitNames(event.celebrantNames);
   const longest = Math.max(...names.map((x) => x.length), 4);
   const d = new Date(event.eventDate);
@@ -102,8 +104,10 @@ export function EventHero({
             {picture("full", "h-full w-full")}
           </div>
           <div className="ev-velvet-shade" />
-          <div className="ev-drape ev-tieback ev-drape-l" data-tie="l" />
-          <div className="ev-drape ev-tieback ev-drape-r" data-tie="r" />
+          <span className="ev-beam ev-beam-l" />
+          <span className="ev-beam ev-beam-r" />
+          <Curtain side="l" drive={hung} className="ev-tieback ev-tieback-l" data-tie="l" />
+          <Curtain side="r" drive={hung} className="ev-tieback ev-tieback-r" data-tie="r" />
           <div className="ev-velvet-copy">
             <h1 className="ev-names" aria-label={event.celebrantNames}>
               <span data-name="l">{names[0]}</span>
@@ -158,8 +162,10 @@ export function EventHero({
   if (template === "mihrab") {
     return (
       <section id="hero" className="ev-hero ev-hero-mihrab" style={vars}>
-        <ArchDefs />
-        <StarLattice className="ev-lattice" />
+        <FrameDefs />
+        <FramePattern className="ev-lattice" />
+        <Sprig className="ev-sprig-l" />
+        <Sprig className="ev-sprig-r" />
         <Lantern style={{ left: "7%", height: "24vh" }} />
         <Lantern style={{ left: "19%", height: "11vh", animationDelay: "-1.6s" }} className="max-sm:!hidden" />
         <Lantern style={{ right: "19%", height: "15vh", animationDelay: "-2.4s" }} className="max-sm:!hidden" />
@@ -173,8 +179,8 @@ export function EventHero({
             <div data-arch className="ev-arch-clip">
               {picture("arch", "h-full w-full")}
             </div>
-            <ArchOutline className="ev-arch-line ev-arch-line-a" />
-            <ArchOutline className="ev-arch-line ev-arch-line-b" />
+            <FrameLines className="ev-arch-line ev-arch-line-a" />
+            <FrameLines className="ev-arch-line ev-arch-line-b" />
           </div>
           <p className="ev-mihrab-date ev-mihrab-date-r" data-hero-in>
             <span>{month}</span>

@@ -42,6 +42,12 @@
 .ev-book-mihrab .ev-book-intro p { margin-inline: auto; }
 @media (max-width: 639px) { .ev-book-mihrab { margin-inline: 14px; border-radius: 50% 50% 0 0 / 16% 16% 0 0; padding-top: 6rem; } }
 
+.ev:not([data-domes]) .ev-book-mihrab { padding-top: clamp(3rem, 8vw, 5rem); border-radius: 0; box-shadow: 0 0 0 14px var(--ui-rich), 0 0 0 15.5px color-mix(in srgb, var(--ui-accent) 55%, transparent); background:
+  radial-gradient(circle at 0 0, var(--ui-rich) 32px, var(--ui-accent) 32.5px 34px, #0000 34.5px),
+  radial-gradient(circle at 100% 0, var(--ui-rich) 32px, var(--ui-accent) 32.5px 34px, #0000 34.5px),
+  radial-gradient(circle at 0 100%, var(--ui-rich) 32px, var(--ui-accent) 32.5px 34px, #0000 34.5px),
+  radial-gradient(circle at 100% 100%, var(--ui-rich) 32px, var(--ui-accent) 32.5px 34px, #0000 34.5px), var(--ui-deep); }
+
 /* Garden: a reply letter coming out of its envelope */
 .ev-book-garden { position: relative; max-width: 860px; margin-inline: auto; padding: clamp(2rem, 6vw, 4rem) clamp(1.4rem, 7vw, 5rem) clamp(5rem, 13vw, 8rem); background: var(--ui-ink); color: var(--ui-deep); border-radius: 10px 10px 34px 34px; gap: 1.6rem; --book-hi: var(--ui-deep); }
 .ev-book-garden::after { content: ""; position: absolute; inset: auto -1.1rem -1.4rem; height: clamp(4.6rem, 12vw, 7.4rem); background: linear-gradient(to top right, var(--ui-deep) 49.7%, transparent 50%) 0 0 / 50.1% 100% no-repeat, linear-gradient(to top left, var(--ui-deep) 49.7%, transparent 50%) 100% 0 / 50.1% 100% no-repeat; border-radius: 0 0 26px 26px; pointer-events: none; }
@@ -90,7 +96,7 @@
 
 /* Mihrab: niches in a wall */
 .ev-gifts-mihrab { display: grid; gap: 3rem 1.6rem; grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr)); text-align: center; }
-.ev-gifts-mihrab .ev-gift-pic { width: min(230px, 80%); aspect-ratio: 2 / 2.5; margin: 0 auto 1.2rem; clip-path: url(#ev-arch); background: var(--ui-deep); }
+.ev-gifts-mihrab .ev-gift-pic { width: min(230px, 80%); aspect-ratio: 2 / 2.5; margin: 0 auto 1.2rem; clip-path: url(#ev-frame); background: var(--ui-deep); }
 .ev-gifts-mihrab .ev-gift-foot { display: grid; justify-items: center; gap: 0.7rem; margin-top: 0.6rem; }
 
 /* Garden: tags hanging on strings of different lengths */

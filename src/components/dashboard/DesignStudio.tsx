@@ -6,11 +6,13 @@ import type { FullEventBundle } from "@/lib/types";
 import {
   ARABIC_FONT_HREF,
   PRAYER_PRESETS,
-  TEMPLATES,
+  TRADITIONS,
   WALL_COPY,
   getTemplate,
+  templatesFor,
   type EventDesign,
   type ResolvedDesign,
+  type Tradition,
   type WallWord,
 } from "@/lib/event-design";
 import {
@@ -23,6 +25,7 @@ import {
   type PillItem,
 } from "@/components/motion/kit";
 import { MainPictureEditor } from "./MainPictureEditor";
+import { Domes } from "@/components/event/ornaments";
 import { TemplateCard, TemplateFonts } from "./TemplatePreview";
 
 const WORDS: PillItem<WallWord>[] = [
@@ -105,16 +108,54 @@ export function DesignStudio({
 
   const presets = PRAYER_PRESETS.filter(
     (p) =>
+      (draft.tradition === "muslim" ? p.tradition === "Muslim" : draft.tradition === "christian" ? p.tradition === "Christian" : true) &&
       (p.occasions === "any" || p.occasions.includes(event.eventType)) &&
       !draft.prayers.some((x) => x.id === p.id)
   );
+  function pickTradition(tradition: Tradition) {
+    if (tradition === draft.tradition) return;
+    // The word follows the faith, unless the host chose "blessings"
+    const wallWord: WallWord =
+      draft.wallWord === "blessings" ? "blessings" : tradition === "muslim" ? "duas" : "prayers";
+    change(
+      { tradition, wallWord },
+      "tradition",
+      tradition !== "muslim"
+        ? "Saved. Your site has no domes."
+        : draft.template === "mihrab"
+          ? "Saved. Your site now has domes and lanterns."
+          : "Saved. Pick Mihrab below if you want the domes."
+    );
+  }
   const setPrayer = (i: number, patch: Partial<ResolvedDesign["prayers"][number]>) =>
     setDraft({ ...draft, prayers: draft.prayers.map((p, k) => (k === i ? { ...p, ...patch } : p)) });
 
   return (
+    <Domes.Provider value={draft.tradition === "muslim"}>
     <div className="space-y-4">
       <TemplateFonts />
       <link rel="stylesheet" href={ARABIC_FONT_HREF} precedence="default" />
+
+      <section className="dk-card p-5 sm:p-7">
+        <h2 id="tradition" className="font-display text-3xl">What kind of celebration is it?</h2>
+        <div role="group" aria-labelledby="tradition" className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          {TRADITIONS.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              className="tp tp-faith mk-press"
+              data-on={draft.tradition === t.id}
+              aria-pressed={draft.tradition === t.id}
+              disabled={busy !== null}
+              onClick={() => pickTradition(t.id)}
+            >
+              <b className="block text-base">{t.label}</b>
+              <span className="mt-1 block text-sm text-[var(--ui-muted)]">{t.hint}</span>
+              <span className="tp-ring" />
+            </button>
+          ))}
+        </div>
+      </section>
 
       <section className="dk-card p-5 sm:p-7">
         <div className="flex flex-wrap items-end justify-between gap-3">
@@ -133,7 +174,7 @@ export function DesignStudio({
                 Preview first
               </>
             }
-            items={TEMPLATES.map((t) => ({
+            items={templatesFor(draft.tradition).map((t) => ({
               label: t.name,
               icon: <ExternalLink className="h-4 w-4" />,
               href: `/${event.slug}?template=${t.id}`,
@@ -141,17 +182,18 @@ export function DesignStudio({
           />
         </div>
         <div className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
-          {TEMPLATES.map((t) => (
+          {templatesFor(draft.tradition).map((t) => (
             <TemplateCard
               key={t.id}
               id={t.id}
+              tradition={draft.tradition}
               uid={`studio-${t.id}`}
               name={event.celebrantNames}
               active={draft.template === t.id}
               busy={busy !== null}
               onPick={() =>
                 draft.template !== t.id &&
-                change({ template: t.id }, "template", `${getTemplate(t.id).name} is now on your site.`)
+                change({ template: t.id }, "template", `${getTemplate(t.id, draft.tradition).name} is now on your site.`)
               }
             />
           ))}
@@ -333,5 +375,6 @@ export function DesignStudio({
         </ul>
       </section>
     </div>
+    </Domes.Provider>
   );
 }

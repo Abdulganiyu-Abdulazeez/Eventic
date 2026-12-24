@@ -2,6 +2,20 @@ import type { EventRecord, EventType } from "./types";
 
 export type TemplateId = "velvet" | "loom" | "mihrab" | "garden" | "carnival";
 
+/** Whose celebration it is. Only Muslim events get domes, stars and lanterns. */
+export type Tradition = "general" | "christian" | "muslim" | "mixed";
+
+export const TRADITIONS: Array<{ id: Tradition; label: string; hint: string }> = [
+  { id: "general", label: "General", hint: "No faith style. Suits any celebration." },
+  { id: "christian", label: "Christian", hint: "Prayers, and a Portrait design with a picture frame. No domes." },
+  { id: "muslim", label: "Muslim", hint: "Duas, and a Mihrab design with domes and lanterns." },
+  { id: "mixed", label: "Mixed", hint: "Prayers from both sides, in the Portrait frame. No domes." },
+];
+
+export function parseTradition(v: unknown): Tradition | undefined {
+  return TRADITIONS.find((t) => t.id === v)?.id;
+}
+
 export interface PrayerItem {
   id: string;
   /** Original wording in any script, e.g. Arabic. */
@@ -27,6 +41,7 @@ export type WallWord = "duas" | "prayers" | "blessings";
 
 export interface EventDesign {
   template?: TemplateId;
+  tradition?: Tradition;
   /** What guests are asked to leave: duas, prayers or blessings. */
   wallWord?: WallWord;
   enableDuas?: boolean;
@@ -60,7 +75,7 @@ export const TEMPLATES: TemplateMeta[] = [
   {
     id: "velvet",
     name: "Velvet",
-    summary: "Theatre curtains part on a full-screen flyer. The programme plays out in acts, sideways.",
+    summary: "Heavy velvet curtains draw back on a full-screen flyer. The programme plays out in acts, sideways.",
     suits: "Weddings, receptions, black tie",
     fontsHref: gf(
       "family=Bodoni+Moda:ital,opsz,wght@0,6..96,400..700;1,6..96,400..700&family=Hanken+Grotesk:wght@400..800"
@@ -81,7 +96,7 @@ export const TEMPLATES: TemplateMeta[] = [
     summary: "Carved doors open into an arch. Star geometry draws itself, and duas come first.",
     suits: "Nikkah, walimah, aqiqah",
     fontsHref: gf(
-      "family=El+Messiri:wght@400..700&family=Alegreya+Sans:wght@400;500;700;800"
+      "family=El+Messiri:wght@400..700&family=Marcellus&family=Alegreya+Sans:wght@400;500;700;800"
     ),
   },
   {
@@ -102,6 +117,14 @@ export const TEMPLATES: TemplateMeta[] = [
   },
 ];
 
+/** The same layout for everyone else: a picture frame where the dome would be. */
+const PORTRAIT: TemplateMeta = {
+  ...TEMPLATES.find((t) => t.id === "mihrab")!,
+  name: "Portrait",
+  summary: "Panelled doors open onto a framed portrait, with olive branches and the date on either side.",
+  suits: "Church weddings, white weddings, family days",
+};
+
 /** Naskh face used only for Arabic duas. */
 export const ARABIC_FONT_HREF = gf("family=Amiri:wght@400;700");
 
@@ -111,11 +134,18 @@ export function isTemplateId(v: unknown): v is TemplateId {
   return typeof v === "string" && TEMPLATE_IDS.has(v);
 }
 
-export function getTemplate(id: TemplateId): TemplateMeta {
+/** The five designs, named and described for this kind of event. */
+export function templatesFor(tradition: Tradition): TemplateMeta[] {
+  return tradition === "muslim" ? TEMPLATES : TEMPLATES.map((t) => (t.id === "mihrab" ? PORTRAIT : t));
+}
+
+export function getTemplate(id: TemplateId, tradition: Tradition): TemplateMeta {
+  if (id === "mihrab" && tradition !== "muslim") return PORTRAIT;
   return TEMPLATES.find((t) => t.id === id) ?? TEMPLATES[0];
 }
 
-export function defaultTemplateFor(eventType: EventType): TemplateId {
+export function defaultTemplateFor(eventType: EventType, tradition: Tradition): TemplateId {
+  if (tradition === "muslim" && (eventType === "wedding" || eventType === "naming")) return "mihrab";
   switch (eventType) {
     case "birthday":
       return "carnival";
@@ -236,6 +266,7 @@ export const PRAYER_PRESETS: PrayerPreset[] = [
 const DEMO_DESIGNS: Record<string, EventDesign> = {
   "amara-and-tunde-2026": {
     template: "velvet",
+    tradition: "mixed",
     wallWord: "prayers",
     prayers: [
       PRAYER_PRESETS.find((p) => p.id === "barakallah")!,
@@ -244,19 +275,28 @@ const DEMO_DESIGNS: Record<string, EventDesign> = {
   },
   "zainab-at-30": {
     template: "carnival",
+    tradition: "muslim",
     wallWord: "duas",
     prayers: [PRAYER_PRESETS.find((p) => p.id === "quran-2-201")!],
   },
 };
 
-export function resolveDesign(event: EventRecord, override?: string | null): ResolvedDesign {
+export function resolveDesign(
+  event: EventRecord,
+  override?: string | null,
+  traditionOverride?: Tradition | null
+): ResolvedDesign {
   const saved: EventDesign =
     event.design ?? (event.isDemo ? DEMO_DESIGNS[event.slug] : undefined) ?? {};
+  // Hosts who chose Mihrab before this question existed chose its domes
+  const tradition =
+    traditionOverride ?? saved.tradition ?? (saved.template === "mihrab" ? "muslim" : "general");
   return {
     template: isTemplateId(override)
       ? override
-      : saved.template ?? defaultTemplateFor(event.eventType),
-    wallWord: saved.wallWord ?? "prayers",
+      : saved.template ?? defaultTemplateFor(event.eventType, tradition),
+    tradition,
+    wallWord: saved.wallWord ?? (tradition === "muslim" ? "duas" : "prayers"),
     enableDuas: saved.enableDuas !== false,
     prayers: saved.prayers ?? [],
     flyer: saved.flyer ?? {},
@@ -357,6 +397,7 @@ export function sanitizeDesign(input: unknown): EventDesign {
   const raw = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
   const out: EventDesign = {};
   if (isTemplateId(raw.template)) out.template = raw.template;
+  out.tradition = parseTradition(raw.tradition);
   if (raw.wallWord === "duas" || raw.wallWord === "prayers" || raw.wallWord === "blessings") {
     out.wallWord = raw.wallWord;
   }

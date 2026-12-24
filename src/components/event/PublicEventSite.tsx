@@ -35,9 +35,10 @@ import {
 import { deriveEventPalette, paletteVars } from "@/lib/theme-engine";
 import {
   realImage,
-  TEMPLATES,
   WALL_COPY,
   getTemplate,
+  parseTradition,
+  templatesFor,
   guestGroupsFor,
   isTemplateId,
   resolveDesign,
@@ -56,6 +57,8 @@ import { FlyerArt, MainPicture, PictureOrType } from "./Flyer";
 import { uploadFile } from "@/lib/upload-client";
 import { DuasWall } from "@/components/event/DuasWall";
 import { Heading } from "@/components/event/Heading";
+import { applyLook, type Preview } from "@/lib/showcase";
+import { useDemoTour } from "@/components/event/useDemoTour";
 import { useEventMotion } from "@/components/event/useEventMotion";
 import {
   Magnetic,
@@ -68,7 +71,8 @@ import {
   VelocityTilt,
   type PillItem,
 } from "@/components/motion/kit";
-import { ArchDefs, OutfitCloth, Weave } from "@/components/event/ornaments";
+import { VelvetWall } from "@/components/event/Curtain";
+import { Domes, FrameDefs, OutfitCloth, Weave } from "@/components/event/ornaments";
 import "@/components/event/event-templates.css";
 import "@/components/event/event-scenes.css";
 
@@ -146,12 +150,17 @@ function buildGoogleCalendarUrl(bundle: FullEventBundle): string {
 
 export function PublicEventSite({
   initialBundle,
+  preview = {},
 }: {
   initialBundle: FullEventBundle;
+  preview?: Preview;
 }) {
   const router = useRouter();
-  const [bundle, setBundle] = useState<FullEventBundle>(initialBundle);
+  const [stored, setBundle] = useState<FullEventBundle>(initialBundle);
+  const bundle = useMemo(() => applyLook(stored, preview.look), [stored, preview.look]);
   const isDemo = Boolean(bundle.event.isDemo);
+  const embed = isDemo && Boolean(preview.embed);
+  useDemoTour(embed);
 
   function handleBackToPlatform() {
     if (
@@ -184,16 +193,16 @@ export function PublicEventSite({
   const [drawerOpen, setDrawerOpen] = useState(false);
 
   // ?template= lets hosts preview a design before saving it, and drives the demo switcher
-  const [templateOverride, setTemplateOverride] = useState<TemplateId | null>(null);
-  useEffect(() => {
-    const t = new URLSearchParams(window.location.search).get("template");
-    if (isTemplateId(t)) setTemplateOverride(t);
-  }, []);
+  const [templateOverride, setTemplateOverride] = useState<TemplateId | null>(
+    isTemplateId(preview.template) ? preview.template : null
+  );
+  const traditionOverride = parseTradition(preview.faith) ?? null;
   const design = useMemo(
-    () => resolveDesign(bundle.event, templateOverride),
-    [bundle.event, templateOverride]
+    () => resolveDesign(bundle.event, templateOverride, traditionOverride),
+    [bundle.event, templateOverride, traditionOverride]
   );
   const template = design.template;
+  const domes = design.tradition === "muslim";
   const rootRef = useRef<HTMLDivElement>(null);
   const [entered, setEntered] = useState(!curtainOpen);
   useEventMotion(rootRef, template, entered);
@@ -902,6 +911,7 @@ export function PublicEventSite({
   const sections: Record<SectionKey, React.ReactNode> = {
     welcome: bundle.event.prayerOrQuote && (
       <section id="welcome" className="ev-sec">
+        {template === "velvet" && <VelvetWall />}
         <div className="ev-wrap ev-welcome">
           <blockquote data-headline>{bundle.event.prayerOrQuote.text}</blockquote>
           {bundle.event.prayerOrQuote.source && <p>{bundle.event.prayerOrQuote.source}</p>}
@@ -1138,7 +1148,7 @@ export function PublicEventSite({
                 </select>
               </div>
 
-              {template === "mihrab" && <ArchDefs />}
+              {template === "mihrab" && <FrameDefs />}
               <div className={`ev-gifts-${template}`}>
                 {sortedGifts.map((gift) => {
                   const isTaken = gift.quantityPledged >= gift.quantityNeeded;
@@ -1589,14 +1599,16 @@ export function PublicEventSite({
   };
 
   return (
+    <Domes.Provider value={domes}>
     <div
       ref={rootRef}
       className="ev ui-deep"
       data-template={template}
+      data-embed={embed || undefined} data-domes={domes || undefined}
       data-lock={curtainOpen}
       style={paletteVars(palette) as React.CSSProperties}
     >
-      <link rel="stylesheet" href={getTemplate(template).fontsHref} precedence="default" />
+      <link rel="stylesheet" href={getTemplate(template, design.tradition).fontsHref} precedence="default" />
       <div className="ev-progress" data-progress aria-hidden="true" />
 
       {/* Grand plan: ambient particles and the event-matched cursor */}
@@ -1604,6 +1616,7 @@ export function PublicEventSite({
         <>
           <GrandMotionStage template={template} eventType={bundle.event.eventType} colors={[palette.accent, palette.secondary, palette.ink]} />
           <EventCursorEffect
+            demo={embed}
             eventType={bundle.event.eventType}
             primaryColor={palette.accent}
             secondaryColor={palette.secondary}
@@ -1619,11 +1632,12 @@ export function PublicEventSite({
           hasMusic={Boolean(bundle.event.audioUrl)}
           onOpenStart={() => {
             setEntered(true);
-            audioRef.current?.play().then(() => setAudioPlaying(true)).catch(() => {});
+            if (!embed) audioRef.current?.play().then(() => setAudioPlaying(true)).catch(() => {});
           }}
           onOpened={closeCurtain}
+          still={embed}
           corner={
-            isDemo && (
+            isDemo && !embed && (
               <button type="button" onClick={handleBackToPlatform} className="ev-chip mk-press">
                 <ArrowLeft className="h-4 w-4" />
                 Eventic
@@ -1642,7 +1656,7 @@ export function PublicEventSite({
 
       <header className="ev-nav" data-solid={scrolled}>
         <div className="flex items-center gap-2">
-          {isDemo && (
+          {isDemo && !embed && (
             <button type="button" onClick={handleBackToPlatform} className="ev-chip mk-press" aria-label="Back to Eventic">
               <ArrowLeft className="h-4 w-4" />
             </button>
@@ -1650,7 +1664,7 @@ export function PublicEventSite({
           <a href="#hero" className="ev-chip">
             {bundle.event.hashtag}
           </a>
-          {isDemo && (
+          {isDemo && !embed && (
             <OriginMenu
               align="start"
               triggerLabel="Try another design"
@@ -1658,10 +1672,10 @@ export function PublicEventSite({
               trigger={
                 <>
                   <Palette className="h-4 w-4" />
-                  <span className="max-sm:!hidden">{getTemplate(template).name}</span>
+                  <span className="max-sm:!hidden">{getTemplate(template, design.tradition).name}</span>
                 </>
               }
-              items={TEMPLATES.map((t) => ({
+              items={templatesFor(design.tradition).map((t) => ({
                 label: t.name,
                 onSelect: () => {
                   setTemplateOverride(t.id);
@@ -1746,10 +1760,11 @@ export function PublicEventSite({
           {template === "loom" && (
             <MainPicture event={bundle.event} template="loom" shape="banner" uid="loom" className="ev-loom-photo" />
           )}
-          {SECTION_ORDER[template].map((k) => (
+          {(template === "mihrab" && !domes ? SECTION_ORDER.velvet : SECTION_ORDER[template]).map((k) => (
             <Fragment key={k}>{sections[k]}</Fragment>
           ))}
           <footer className="ev-foot">
+            {template === "velvet" && <VelvetWall />}
             <p>{bundle.event.celebrantNames}</p>
             <p className="mt-6">
               {bundle.event.hashtag}, {formattedDate}
@@ -2222,5 +2237,6 @@ export function PublicEventSite({
         </>
       )}
     </div>
+    </Domes.Provider>
   );
 }

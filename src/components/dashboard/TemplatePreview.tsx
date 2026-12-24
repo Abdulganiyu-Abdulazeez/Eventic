@@ -1,7 +1,9 @@
 "use client";
 
-import { TEMPLATES, getTemplate, type TemplateId } from "@/lib/event-design";
-import { ArchOutline, Bunting, StarLattice, Vine, Weave } from "@/components/event/ornaments";
+import { useContext } from "react";
+import { TEMPLATES, getTemplate, type TemplateId, type Tradition } from "@/lib/event-design";
+import { Bunting, Domes, FrameLines, FramePattern, Sprig, Vine, Weave } from "@/components/event/ornaments";
+import { Curtain } from "@/components/event/Curtain";
 import "@/components/event/event-templates.css";
 import "./dashboard.css";
 
@@ -25,12 +27,13 @@ export function TemplateFonts() {
 
 /** A small living picture of a template, drawn in whatever event colours surround it. */
 export function TemplateArt({ id, name, uid }: { id: TemplateId; name: string; uid: string }) {
+  const domes = useContext(Domes);
   // Size by the longest word, so long names never clip
   const longest = Math.max(4, ...name.split(/\s+/).map((w) => w.length));
   const charWidth = id === "loom" ? 0.98 : id === "carnival" ? 0.78 : 0.62;
   const size = `${Math.min(14, 84 / (longest * charWidth)).toFixed(2)}cqi`;
   const label = (
-    <span className="tp-name" style={{ ...FACE[id], "--fit": size } as React.CSSProperties}>
+    <span className="tp-name" style={{ ...FACE[id], ...(id === "mihrab" && !domes ? { fontFamily: '"Marcellus", serif', fontWeight: 400 } : null), "--fit": size } as React.CSSProperties}>
       {name}
     </span>
   );
@@ -38,8 +41,8 @@ export function TemplateArt({ id, name, uid }: { id: TemplateId; name: string; u
     <span className="tp-art">
       {id === "velvet" && (
         <>
-          <span className="ev-drape ev-drape-l" />
-          <span className="ev-drape ev-drape-r" />
+          <Curtain side="l" rest={0.3} folds={5} className="tp-drape tp-drape-l" />
+          <Curtain side="r" rest={0.3} folds={5} className="tp-drape tp-drape-r" />
           {label}
         </>
       )}
@@ -51,8 +54,10 @@ export function TemplateArt({ id, name, uid }: { id: TemplateId; name: string; u
       )}
       {id === "mihrab" && (
         <>
-          <StarLattice className="tp-lattice" cols={5} rows={4} />
-          <ArchOutline className="tp-arch" />
+          <FramePattern className="tp-lattice" cols={5} rows={4} />
+          <FrameLines className="tp-arch" />
+          <Sprig className="tp-sprig tp-sprig-l" />
+          <Sprig className="tp-sprig tp-sprig-r" />
           {label}
         </>
       )}
@@ -77,6 +82,7 @@ export function TemplateArt({ id, name, uid }: { id: TemplateId; name: string; u
 
 export function TemplateCard({
   id,
+  tradition,
   name,
   uid,
   active,
@@ -84,13 +90,14 @@ export function TemplateCard({
   onPick,
 }: {
   id: TemplateId;
+  tradition: Tradition;
   name: string;
   uid: string;
   active: boolean;
   busy?: boolean;
   onPick: () => void;
 }) {
-  const t = getTemplate(id);
+  const t = getTemplate(id, tradition);
   return (
     <button type="button" className="tp mk-press" data-on={active} aria-pressed={active} disabled={busy} onClick={onPick}>
       <TemplateArt id={id} name={name} uid={uid} />

@@ -635,6 +635,7 @@ export async function sbCreateEvent(input: {
   discountCode?: string;
   discountAmountNgn?: number;
   isPublished: boolean;
+  design?: EventRecord["design"];
   defaultSchedule: Array<{ timeLabel: string; title: string; description: string }>;
 }): Promise<FullEventBundle | null> {
   const sb = await getDbClient();
@@ -692,6 +693,7 @@ export async function sbCreateEvent(input: {
       discount_code: input.discountCode || null,
       discount_amount_ngn: Math.max(0, Number(input.discountAmountNgn) || 0),
       is_published: input.isPublished,
+      ...(input.design ? { design: input.design } : {}),
     })
     .select("*")
     .single();

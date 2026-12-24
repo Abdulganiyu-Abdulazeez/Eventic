@@ -8,8 +8,9 @@
 .fl-main span { white-space: nowrap; }
 .fl-top, .fl-foot { max-width: 74cqw; font-size: clamp(0.72rem, min(5.4cqw, 4.4cqh), 1.5rem); line-height: 1.35; text-wrap: balance; }
 /* Behind the Velvet hero: the names own the lower part, so the flyer keeps to the top. */
-.fl[data-shape="full"] .fl-copy { align-content: start; gap: 0.6cqh; padding-top: 6rem; }
+.fl[data-shape="full"] .fl-copy { align-content: start; gap: 0.6cqh; padding-top: 6.8rem; }
 .fl[data-shape="full"] .fl-foot { display: none; }
+@media (max-width: 640px) { .fl[data-shape="full"] .fl-copy { padding-top: 6.2rem; gap: 0; } .fl[data-shape="full"] .fl-main { --fl-k: 0.72; } }
 @container (min-aspect-ratio: 6 / 5) { .fl[data-shape="full"] .fl-main { --fl-k: 1.9; } }
 .fl[data-shape="arch"] .fl-copy { padding-top: 24cqh; }
 .fl[data-shape="oval"] .fl-copy > * { max-width: 72cqw; }
@@ -17,13 +18,13 @@
 .fl[data-t="velvet"] .fl-main { font-family: "Bodoni Moda", serif; font-variation-settings: "opsz" 40; letter-spacing: -0.03em; }
 .fl[data-t="loom"] .fl-main { font-family: "Anybody", "Arial Black", sans-serif; font-weight: 850; font-variation-settings: "wdth" 118; text-transform: uppercase; letter-spacing: -0.03em; line-height: 0.95; }
 .fl[data-t="mihrab"] .fl-main { font-family: "El Messiri", serif; font-weight: 600; line-height: 1.12; }
+.fl[data-t="mihrab"]:not([data-domes]) .fl-main { font-family: "Marcellus", serif; font-weight: 400; }
 .fl[data-t="garden"] .fl-main { font-family: "Cormorant Upright", serif; font-weight: 500; line-height: 0.94; }
 .fl[data-t="carnival"] .fl-main { font-family: "Bagel Fat One", sans-serif; line-height: 0.98; }
 
 .fl-folds { position: absolute; inset: 0; background:
-  radial-gradient(70% 55% at 50% 32%, transparent, rgb(0 0 0 / 0.62)),
-  repeating-linear-gradient(90deg, rgb(0 0 0 / 0.42) 0, transparent 2.6cqw, rgb(255 255 255 / 0.13) 4cqw, transparent 5.6cqw, rgb(0 0 0 / 0.38) 8cqw); }
-.fl[data-look="1"] .fl-folds, .fl[data-look="3"] .fl-folds { background: radial-gradient(60% 60% at 50% 30%, var(--ui-rich), transparent), repeating-radial-gradient(circle at 50% 108%, transparent 0 5cqw, rgb(255 255 255 / 0.045) 5cqw 5.4cqw); }
+  radial-gradient(80% 65% at 50% 34%, transparent, rgb(0 0 0 / 0.5)); }
+.fl[data-shape="full"] .fl-folds, .fl[data-look="1"] .fl-folds, .fl[data-look="3"] .fl-folds { background: radial-gradient(60% 60% at 50% 30%, var(--ui-rich), transparent), repeating-radial-gradient(circle at 50% 108%, transparent 0 5cqw, rgb(255 255 255 / 0.045) 5cqw 5.4cqw); }
 .fl-cloth { position: absolute; inset: 0; margin: auto; width: 88cqw; height: 66cqh; background: var(--ui-deep); outline: 2px dashed color-mix(in srgb, var(--ui-accent) 65%, transparent); outline-offset: -9px; }
 .fl[data-look="1"] .fl-cloth, .fl[data-look="3"] .fl-cloth { width: 100%; height: 56cqh; }
 .fl-lattice { position: absolute; inset: -4%; width: 108%; height: 108%; color: var(--ui-accent); opacity: 0.24; -webkit-mask-image: radial-gradient(farthest-side, transparent 38%, #000); mask-image: radial-gradient(farthest-side, transparent 38%, #000); }
@@ -42,5 +43,6 @@
 .fl-whole-img { position: absolute !important; inset: 6%; z-index: 2; background: none !important; }
 .fl-whole[data-shape="full"] .fl-whole-img { inset: 5.4rem 12% 44%; }
 .fl-whole[data-shape="arch"] .fl-whole-img { inset: 25% 12% 5%; }
+.fl-whole[data-shape="frame"] .fl-whole-img { inset: 10%; }
 .fl-whole[data-shape="oval"] .fl-whole-img { inset: 15% 17%; }
 .ev-hero-velvet .ev-hero-actions, .ev-hero-mihrab .ev-hero-actions { justify-content: center; }
