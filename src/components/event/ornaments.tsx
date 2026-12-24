@@ -1,4 +1,9 @@
-import type { CSSProperties, ReactNode } from "react";
+"use client";
+
+import { createContext, useContext, type CSSProperties, type ReactNode } from "react";
+
+/** True inside a Muslim event. Everything dome-shaped below asks this before it draws. */
+export const Domes = createContext<boolean | null>(null);
 
 const n = (v: number) => Number(v.toFixed(2));
 
@@ -88,7 +93,7 @@ export function Weave({ strips = 7, id, className = "" }: { strips?: number; id:
   );
 }
 
-/* ---------- Mihrab: eight-point star lattice and the ogee arch ---------- */
+/* ---------- Mihrab: star lattice and ogee arch. Portrait: flower trellis and a scooped picture frame ---------- */
 
 function star(cx: number, cy: number, r: number): string {
   const p: string[] = [];
@@ -100,7 +105,40 @@ function star(cx: number, cy: number, r: number): string {
   return `M${p.join("L")}Z`;
 }
 
-export function StarLattice({ className = "", cols = 9, rows = 6 }: { className?: string; cols?: number; rows?: number }) {
+function Trellis({ className = "", cols = 9, rows = 6 }: { className?: string; cols?: number; rows?: number }) {
+  const s = 100;
+  const w = cols * s;
+  const h = rows * s;
+  const lines: string[] = [];
+  for (let k = -rows; k <= cols; k++) {
+    lines.push(`M${k * s} 0l${h} ${h}`, `M${(k + rows) * s} 0l${-h} ${h}`);
+  }
+  const flowers: string[] = [];
+  const petal = "c-9 -7 -9 -19 0 -26c9 7 9 19 0 26";
+  for (let y = 0; y <= rows; y++) for (let x = 0; x <= cols; x++) flowers.push(`translate(${x * s} ${y * s})`);
+  return (
+    <svg className={className} viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      <g fill="none" stroke="currentColor" strokeWidth="1.2">
+        {lines.map((d, i) => (
+          <path key={i} d={d} pathLength={1} data-draw opacity="0.5" />
+        ))}
+        {flowers.map((t, i) => (
+          <g key={`f${i}`} transform={t} fill="currentColor" stroke="none">
+            {[45, 135, 225, 315].map((r) => (
+              <path key={r} d={`M0 -4${petal}Z`} transform={`rotate(${r})`} />
+            ))}
+          </g>
+        ))}
+      </g>
+    </svg>
+  );
+}
+
+export function FramePattern(props: { className?: string; cols?: number; rows?: number }) {
+  return useContext(Domes) ? <StarLattice {...props} /> : <Trellis {...props} />;
+}
+
+function StarLattice({ className = "", cols = 9, rows = 6 }: { className?: string; cols?: number; rows?: number }) {
   const s = 100;
   const items: string[] = [];
   for (let y = 0; y <= rows; y++) for (let x = 0; x <= cols; x++) items.push(star(x * s, y * s, 50));
@@ -119,32 +157,41 @@ export function StarLattice({ className = "", cols = 9, rows = 6 }: { className?
 }
 
 /** Ogee arch in a 0-1 box, for clipping photos and doors. */
-export const ARCH_UNIT =
+const ARCH_UNIT =
   "M0 1V0.36C0 0.25 0.1 0.2 0.23 0.155C0.36 0.11 0.46 0.075 0.5 0C0.54 0.075 0.64 0.11 0.77 0.155C0.9 0.2 1 0.25 1 0.36V1Z";
 const ARCH_200 =
   "M0 300V108C0 75 20 60 46 46.5C72 33 92 22.5 100 0C108 22.5 128 33 154 46.5C180 60 200 75 200 108V300Z";
 
-export function ArchDefs() {
+/** Rectangle with its corners scooped out, like an engraved card. Drawn 2 wide by 3 tall. */
+const SCOOP_UNIT =
+  "M0.12 0H0.88A0.12 0.08 0 0 0 1 0.08V0.92A0.12 0.08 0 0 0 0.88 1H0.12A0.12 0.08 0 0 0 0 0.92V0.08A0.12 0.08 0 0 0 0.12 0Z";
+const SCOOP_200 =
+  "M24 0H176A24 24 0 0 0 200 24V276A24 24 0 0 0 176 300H24A24 24 0 0 0 0 276V24A24 24 0 0 0 24 0Z";
+
+export function FrameDefs() {
+  const domes = useContext(Domes);
   return (
     <svg width="0" height="0" className="absolute" aria-hidden="true">
       <defs>
-        <clipPath id="ev-arch" clipPathUnits="objectBoundingBox">
-          <path d={ARCH_UNIT} />
+        <clipPath id="ev-frame" clipPathUnits="objectBoundingBox">
+          <path d={domes ? ARCH_UNIT : SCOOP_UNIT} />
         </clipPath>
       </defs>
     </svg>
   );
 }
 
-export function ArchOutline({ className = "" }: { className?: string }) {
+export function FrameLines({ className = "" }: { className?: string }) {
+  const domes = useContext(Domes);
   return (
     <svg className={className} viewBox="-6 -8 212 314" preserveAspectRatio="none" aria-hidden="true">
-      <path d={ARCH_200} fill="none" stroke="currentColor" strokeWidth="2" vectorEffect="non-scaling-stroke" pathLength={1} data-draw />
+      <path d={domes ? ARCH_200 : SCOOP_200} fill="none" stroke="currentColor" strokeWidth="2" vectorEffect="non-scaling-stroke" pathLength={1} data-frame-line />
     </svg>
   );
 }
 
 export function Lantern({ style, className = "" }: { style?: CSSProperties; className?: string }) {
+  if (!useContext(Domes)) return null;
   return (
     <span className={`ev-lantern ${className}`} style={style} aria-hidden="true">
       <svg viewBox="0 0 60 130" width="60" height="130">
@@ -156,6 +203,37 @@ export function Lantern({ style, className = "" }: { style?: CSSProperties; clas
         <path d="M18 98h24l-3 8H21ZM30 106v14" fill="currentColor" stroke="currentColor" strokeWidth="1.5" />
       </svg>
     </span>
+  );
+}
+
+/** Olive branch that stands where the lanterns would hang. Drawn growing to the right. */
+export function Sprig({ className = "" }: { className?: string }) {
+  if (useContext(Domes)) return null;
+  const at = (t: number) => [24 + 120 * t * t, 500 - 480 * t] as const;
+  const leaves: ReactNode[] = [];
+  for (let i = 1; i <= 15; i++) {
+    const t = i / 15.5;
+    const [x, y] = at(t);
+    const lean = (Math.atan2(240 * t, 480) * 180) / Math.PI;
+    const s = 1.15 - t * 0.55;
+    for (const side of [-1, 1]) {
+      leaves.push(
+        <path
+          key={`${i}${side}`}
+          d="M0 0C-13 -16 -12 -44 0 -62C12 -44 13 -16 0 0Z"
+          transform={`translate(${n(x)} ${n(y)}) rotate(${n(lean + side * (52 - t * 18))}) scale(${n(s * (side > 0 ? 1 : 0.88))})`}
+          fill={(i + side) % 3 ? "currentColor" : "var(--ui-accent-deep)"}
+          opacity={i % 2 ? 0.85 : 0.65}
+        />
+      );
+    }
+    if (i % 4 === 2) leaves.push(<circle key={`o${i}`} cx={n(x + 15)} cy={n(y + 5)} r={n(7 * s)} fill="var(--ui-second)" />);
+  }
+  return (
+    <svg className={`ev-sprig ${className}`} viewBox="-50 -30 260 540" aria-hidden="true">
+      <path d="M24 500C24 340 60 120 144 20" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
+      {leaves}
+    </svg>
   );
 }
 
