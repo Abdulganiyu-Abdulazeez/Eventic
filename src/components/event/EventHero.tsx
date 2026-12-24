@@ -3,7 +3,7 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { Gift, Ticket } from "lucide-react";
 import type { EventRecord } from "@/lib/types";
-import { splitNames, type TemplateId } from "@/lib/event-design";
+import { EVENT_TIME_ZONE, splitNames, type TemplateId } from "@/lib/event-design";
 import { MainPicture, type FlyerShape } from "./Flyer";
 import { Magnetic, VelocityTilt } from "@/components/motion/kit";
 import { ArchDefs, ArchOutline, Bunting, Burst, Lantern, StarLattice, Vine, Weave } from "./ornaments";
@@ -58,12 +58,12 @@ export function EventHero({
   const names = splitNames(event.celebrantNames);
   const longest = Math.max(...names.map((x) => x.length), 4);
   const d = new Date(event.eventDate);
-  const fmt = (o: Intl.DateTimeFormatOptions) => d.toLocaleDateString("en-NG", o);
+  const fmt = (o: Intl.DateTimeFormatOptions) => d.toLocaleDateString("en-NG", { timeZone: EVENT_TIME_ZONE, ...o });
   const weekday = fmt({ weekday: "long" });
   const day = fmt({ day: "numeric" });
   const month = fmt({ month: "long" });
   const year = fmt({ year: "numeric" });
-  const time = d.toLocaleTimeString("en-NG", { hour: "numeric", minute: "2-digit", hour12: true });
+  const time = d.toLocaleTimeString("en-NG", { hour: "numeric", minute: "2-digit", hour12: true, timeZone: EVENT_TIME_ZONE });
   const vars = { "--n": longest } as CSSProperties;
 
   const actions = (

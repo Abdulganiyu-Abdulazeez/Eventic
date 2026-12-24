@@ -42,6 +42,7 @@ import {
   isTemplateId,
   resolveDesign,
   type TemplateId,
+  EVENT_TIME_ZONE,
 } from "@/lib/event-design";
 import { getTierEntitlements } from "@/lib/plan-tiers";
 import { startDirectCheckout } from "@/lib/checkout-client";
@@ -103,7 +104,7 @@ function sayDay(day: string): string {
   const d = new Date(day.length === 10 ? `${day}T12:00:00+01:00` : day);
   return Number.isNaN(d.getTime())
     ? day
-    : d.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "Africa/Lagos" }).replace(",", "");
+    : d.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: EVENT_TIME_ZONE }).replace(",", "");
 }
 
 function buildIcsFile(bundle: FullEventBundle): string {
@@ -391,6 +392,7 @@ export function PublicEventSite({
       day: "numeric",
       month: "long",
       year: "numeric",
+      timeZone: EVENT_TIME_ZONE,
     });
   }, [bundle.event.eventDate]);
 
@@ -400,6 +402,7 @@ export function PublicEventSite({
       hour: "numeric",
       minute: "2-digit",
       hour12: true,
+      timeZone: EVENT_TIME_ZONE,
     });
   }, [bundle.event.eventDate]);
 

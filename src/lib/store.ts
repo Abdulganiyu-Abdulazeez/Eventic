@@ -662,8 +662,7 @@ export async function getEventBySlug(
   }
   if (!clean || !isSafeSlug(clean)) return null;
   if (isSupabaseDatabaseConfigured()) {
-    const remote = await sbGetEventBySlug(clean);
-    if (remote) return remote;
+    return sbGetEventBySlug(clean);
   }
   const db = await readLocalDb();
   const lower = clean.toLowerCase();

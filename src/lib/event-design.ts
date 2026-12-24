@@ -313,6 +313,9 @@ const FLYER_TOP: Record<EventType, string> = {
 };
 export const FLYER_STYLES: FlyerStyle[] = ["initials", "date", "words", "names"];
 
+/** Events are shown in Lagos time everywhere, whatever the server or guest's own zone. */
+export const EVENT_TIME_ZONE = "Africa/Lagos";
+
 /** Fills in a flyer from the event, so no two hosts start with the same one. */
 export function resolveFlyer(event: EventRecord, draft?: EventFlyer, template?: TemplateId) {
   const f = draft ?? event.design?.flyer ?? {};
@@ -325,7 +328,7 @@ export function resolveFlyer(event: EventRecord, draft?: EventFlyer, template?: 
   const look = f.look ?? (seed >>> 4) % 4;
   const names = splitNames(event.celebrantNames);
   const d = new Date(event.eventDate);
-  const fmt = (o: Intl.DateTimeFormatOptions) => d.toLocaleDateString("en-NG", { timeZone: "Africa/Lagos", ...o });
+  const fmt = (o: Intl.DateTimeFormatOptions) => d.toLocaleDateString("en-NG", { timeZone: EVENT_TIME_ZONE, ...o });
   const full = fmt({ day: "numeric", month: "long", year: "numeric" });
   const words = FLYER_WORDS[event.eventType] ?? FLYER_WORDS.other;
   const initial = (x: string) => [...x.replace(/^(?:dr|mr|mrs|miss|ms|chief|alhaji|alhaja|prof|baby)\.?\s+/i, "")][0]?.toUpperCase() ?? "";
