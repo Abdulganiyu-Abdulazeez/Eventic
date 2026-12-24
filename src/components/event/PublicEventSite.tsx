@@ -32,7 +32,7 @@ import {
   type OutfitItem,
   type RsvpRecord,
 } from "@/lib/types";
-import { deriveEventPalette, paletteVars } from "@/lib/theme-engine";
+import { colourName, deriveEventPalette, paletteVars } from "@/lib/theme-engine";
 import {
   realImage,
   WALL_COPY,
@@ -57,6 +57,7 @@ import { FlyerArt, MainPicture, PictureOrType } from "./Flyer";
 import { uploadFile } from "@/lib/upload-client";
 import { DuasWall } from "@/components/event/DuasWall";
 import { Heading } from "@/components/event/Heading";
+import { onColours } from "@/lib/colour-channel";
 import { applyLook, type Preview } from "@/lib/showcase";
 import { useDemoTour } from "@/components/event/useDemoTour";
 import { useEventMotion } from "@/components/event/useEventMotion";
@@ -161,6 +162,26 @@ export function PublicEventSite({
   const isDemo = Boolean(bundle.event.isDemo);
   const embed = isDemo && Boolean(preview.embed);
   useDemoTour(embed);
+  // A host with this page open beside the dashboard sees the colours change as they pick
+  const slug = initialBundle.event.slug;
+  useEffect(
+    () =>
+      onColours(slug, ({ primaryColor, secondaryColor }) =>
+        setBundle((b) => ({
+          ...b,
+          event: {
+            ...b.event,
+            primaryColor,
+            secondaryColor,
+            colorSwatches: b.event.colorSwatches.map((sw, i) => {
+              const hex = [primaryColor, secondaryColor][i];
+              return hex && hex !== sw.hex ? { ...sw, hex, colorName: colourName(hex) } : sw;
+            }),
+          },
+        }))
+      ),
+    [slug]
+  );
 
   function handleBackToPlatform() {
     if (
@@ -997,7 +1018,7 @@ export function PublicEventSite({
               {bundle.event.colorSwatches.map((sw) => (
                 <div key={`${sw.label}-${sw.hex}`} className="ev-cloth">
                   <i style={{ "--cloth": sw.hex } as React.CSSProperties} aria-hidden="true" />
-                  <b>{sw.colorName}</b>
+                  <b>{sw.colorName.startsWith("#") ? colourName(sw.hex) : sw.colorName}</b>
                   <span>{sw.label}</span>
                 </div>
               ))}
