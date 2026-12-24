@@ -551,7 +551,8 @@ export async function sbGetEventBySlug(
     .or(`slug.ilike.${clean},hashtag.ilike.#${clean},hashtag.ilike.${clean}`)
     .limit(1)
     .maybeSingle();
-  if (error) return null;
+  // An outage must not look like a missing event
+  if (error) throw new Error("Could not load this event. Please try again.");
   if (data) return hydrateBundle(data as Row);
   // A link this event used before the host changed it
   const { data: moved } = await sb
