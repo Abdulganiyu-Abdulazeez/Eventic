@@ -56,7 +56,7 @@ export function createSeedDatabase(): SeedDatabaseShape {
       ],
       prayerOrQuote: {
         eyebrow: "From Both Families",
-        text: "Thank you for making the trip, praying with us, and sharing this Saturday with our families.",
+        text: "Two families are becoming one, and we want you in the room when it happens.",
         source: "Okafor & Adeyemi Families",
       },
       bankDetails: {

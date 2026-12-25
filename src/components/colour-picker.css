@@ -1,0 +1,30 @@
+.cp { display: grid; gap: 1.2rem; align-items: center; }
+.cp-main { display: grid; gap: 1.4rem; min-width: 0; max-width: 560px; }
+.cp-codes { min-width: 0; margin: 0; padding: 1.1rem; border: 0; border-radius: 18px; background: var(--ui-deep); }
+.cp-codes legend { float: left; width: 100%; font-size: 17px; font-weight: 700; line-height: 1.3; }
+.cp-codes legend + p { clear: both; padding-top: 0.2rem; font-size: 14px; line-height: 1.45; color: var(--ui-muted); }
+.cp-codes > div { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr)); gap: 0.9rem; margin-top: 0.9rem; }
+.cp-codes label { display: block; margin-bottom: 0.4rem; font-size: 14px; font-weight: 600; }
+.cp-code { display: flex; align-items: center; gap: 0.5rem; min-height: 54px; padding: 0 0.7rem; border-radius: 14px; background: var(--ui-panel); box-shadow: inset 0 0 0 1.5px var(--ui-line); font-size: 18px; font-weight: 600; cursor: text; }
+.cp-code:focus-within { box-shadow: inset 0 0 0 2px var(--ui-accent); }
+.cp-code[data-bad="true"] { box-shadow: inset 0 0 0 2px #ffc4c0; }
+.cp-chip { flex: none; width: 32px; height: 32px; border-radius: 9px; box-shadow: 0 0 0 1.5px rgb(255 255 255 / 0.5); }
+.ui-deep .cp-code input, .cp-code input { flex: 1; min-width: 0; width: 100%; min-height: 50px; padding: 0; margin-left: -0.3rem; border: 0; background: transparent; box-shadow: none; outline: none; font-size: 18px; font-weight: 600; letter-spacing: 0.03em; }
+/* The box around it already shows the focus */
+.cp-codes .cp-code input:is(:focus, :focus-visible) { outline: none !important; box-shadow: none !important; }
+.cp-or { font-size: 15px; font-weight: 600; color: var(--ui-muted); }
+.cp-top { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; margin-bottom: 0.8rem; font-size: 15px; }
+.cp-top span { color: var(--ui-muted); }
+/* Sideways slides the colour; up and down still scrolls the page */
+.cp-bar { position: relative; height: 40px; border-radius: 99px; cursor: grab; touch-action: pan-y; user-select: none; -webkit-user-select: none; box-shadow: 0 0 0 1px var(--ui-line); }
+.cp-bar:active { cursor: grabbing; }
+.cp-bar:focus-visible { outline: 3px solid var(--ui-accent); outline-offset: 7px; }
+.cp-rail { position: absolute; inset: 0 24px; pointer-events: none; }
+.cp-thumb { position: absolute; top: 50%; width: 52px; height: 52px; margin: -26px 0 0 -26px; border-radius: 50%; border: 4px solid #fff; box-shadow: 0 3px 12px rgb(0 0 0 / 0.5); }
+.cp-bad { margin-top: 0.7rem; font-size: 14px; line-height: 1.4; color: #ffc4c0; }
+.cp-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; }
+.cp-look { display: none; }
+.cp-look .tp { border-radius: 18px; }
+.cp-look .tp-art { aspect-ratio: 5 / 6; }
+.cp-look .tp-art .tp-name { font-size: calc(var(--fit, 14cqi) * 0.82) !important; }
+@media (min-width: 1240px) { .cp[data-look="true"] { grid-template-columns: minmax(0, 560px) 200px; column-gap: 2.4rem; } .cp-look { display: block; } }

@@ -32,7 +32,7 @@ import {
   type OutfitItem,
   type RsvpRecord,
 } from "@/lib/types";
-import { deriveEventPalette, paletteVars } from "@/lib/theme-engine";
+import { colourName, deriveEventPalette, paletteVars } from "@/lib/theme-engine";
 import {
   realImage,
   WALL_COPY,
@@ -57,6 +57,9 @@ import { FlyerArt, MainPicture, PictureOrType } from "./Flyer";
 import { uploadFile } from "@/lib/upload-client";
 import { DuasWall } from "@/components/event/DuasWall";
 import { Heading } from "@/components/event/Heading";
+import { momentOf } from "@/lib/event-moment";
+import { Welcome } from "@/components/event/Welcome";
+import { onColours } from "@/lib/colour-channel";
 import { applyLook, type Preview } from "@/lib/showcase";
 import { useDemoTour } from "@/components/event/useDemoTour";
 import { useEventMotion } from "@/components/event/useEventMotion";
@@ -64,6 +67,7 @@ import {
   Magnetic,
   OriginDialog,
   OriginMenu,
+  PickMenu,
   ProgressButton,
   SkeletonImage,
   SquashToggle,
@@ -79,6 +83,12 @@ import "@/components/event/event-scenes.css";
 const GIFT_TABS: PillItem<"wishlist" | "cash">[] = [
   { id: "wishlist", label: "Gift list" },
   { id: "cash", label: "Contribute" },
+];
+const GIFT_SORTS = [
+  { value: "featured", label: "Featured" },
+  { value: "available", label: "Available first" },
+  { value: "price_asc", label: "Lowest price" },
+  { value: "price_desc", label: "Highest price" },
 ];
 const CASH_TABS: PillItem<"instant_pay" | "pledge">[] = [
   { id: "instant_pay", label: "Pay now" },
@@ -161,6 +171,26 @@ export function PublicEventSite({
   const isDemo = Boolean(bundle.event.isDemo);
   const embed = isDemo && Boolean(preview.embed);
   useDemoTour(embed);
+  // A host with this page open beside the dashboard sees the colours change as they pick
+  const slug = initialBundle.event.slug;
+  useEffect(
+    () =>
+      onColours(slug, ({ primaryColor, secondaryColor }) =>
+        setBundle((b) => ({
+          ...b,
+          event: {
+            ...b.event,
+            primaryColor,
+            secondaryColor,
+            colorSwatches: b.event.colorSwatches.map((sw, i) => {
+              const hex = [primaryColor, secondaryColor][i];
+              return hex && hex !== sw.hex ? { ...sw, hex, colorName: colourName(hex) } : sw;
+            }),
+          },
+        }))
+      ),
+    [slug]
+  );
 
   function handleBackToPlatform() {
     if (
@@ -202,6 +232,15 @@ export function PublicEventSite({
     [bundle.event, templateOverride, traditionOverride]
   );
   const template = design.template;
+  // The page changes its words by itself when the day arrives, and again when it has passed
+  const [clock, setClock] = useState(() => momentOf(initialBundle.event.eventDate, Date.now()));
+  useEffect(() => {
+    const look = () => setClock(momentOf(bundle.event.eventDate, Date.now()));
+    look();
+    const t = setInterval(look, 30_000);
+    return () => clearInterval(t);
+  }, [bundle.event.eventDate]);
+  const moment = preview.when ?? clock;
   const domes = design.tradition === "muslim";
   const rootRef = useRef<HTMLDivElement>(null);
   const [entered, setEntered] = useState(!curtainOpen);
@@ -909,13 +948,29 @@ export function PublicEventSite({
   );
 
   const sections: Record<SectionKey, React.ReactNode> = {
-    welcome: bundle.event.prayerOrQuote && (
+    welcome: (
       <section id="welcome" className="ev-sec">
         {template === "velvet" && <VelvetWall />}
-        <div className="ev-wrap ev-welcome">
-          <blockquote data-headline>{bundle.event.prayerOrQuote.text}</blockquote>
-          {bundle.event.prayerOrQuote.source && <p>{bundle.event.prayerOrQuote.source}</p>}
-        </div>
+        <Welcome
+          bundle={bundle}
+          moment={moment}
+          wall={WALL_COPY[design.wallWord]}
+          date={formattedDate}
+          time={formattedTime}
+          seatsLeft={remainingSlots}
+          show={{
+            seats: showRsvp,
+            attire: showDressCode,
+            directions: showDirections,
+            schedule: showSchedule,
+            contacts: showContacts,
+            duas: showDuas,
+            gifts: showGifts,
+            cash: showCash,
+          }}
+          onCalendar={handleDownloadIcs}
+          onGifts={openGiftPanel}
+        />
       </section>
     ),
     when: (
@@ -983,6 +1038,9 @@ export function PublicEventSite({
         duas={bundle.duas ?? []}
         wishes={showWishes ? publicWishes : []}
         onDuas={(duas) => setBundle((b) => ({ ...b, duas }))}
+        recitations={bundle.recitations ?? {}}
+        onRecited={(id, total) => setBundle((b) => ({ ...b, recitations: { ...b.recitations, [id]: total } }))}
+        practice={embed}
         notify={showToast}
       />
     ),
@@ -997,7 +1055,7 @@ export function PublicEventSite({
               {bundle.event.colorSwatches.map((sw) => (
                 <div key={`${sw.label}-${sw.hex}`} className="ev-cloth">
                   <i style={{ "--cloth": sw.hex } as React.CSSProperties} aria-hidden="true" />
-                  <b>{sw.colorName}</b>
+                  <b>{sw.colorName.startsWith("#") ? colourName(sw.hex) : sw.colorName}</b>
                   <span>{sw.label}</span>
                 </div>
               ))}
@@ -1135,17 +1193,15 @@ export function PublicEventSite({
                   <span style={{ color: palette.accent }}>{availableWishlistCount}</span> of{" "}
                   {totalWishlistCount} wishlist items available
                 </p>
-                <select
+                <PickMenu
+                  label="Sort gifts"
+                  prefix="Sort by"
                   value={giftSort}
-                  onChange={(e) => setGiftSort(e.target.value as typeof giftSort)}
-                  className="rounded-full border bg-transparent px-3 py-1.5 text-xs font-semibold outline-none"
+                  options={GIFT_SORTS}
+                  onChange={(v) => setGiftSort(v as typeof giftSort)}
+                  className="rounded-full border px-4 text-sm font-semibold"
                   style={{ borderColor: palette.border }}
-                >
-                  <option value="featured">Sort: Featured</option>
-                  <option value="available">Sort: Available first</option>
-                  <option value="price_asc">Price: Low to High</option>
-                  <option value="price_desc">Price: High to Low</option>
-                </select>
+                />
               </div>
 
               {template === "mihrab" && <FrameDefs />}
@@ -1489,33 +1545,25 @@ export function PublicEventSite({
                   </div>
                   <div>
                     <label className="text-sm font-semibold">Seats</label>
-                    <select
-                      value={rsvpCount}
-                      onChange={(e) => setRsvpCount(Number(e.target.value))}
-                      className="mt-1 w-full rounded-xl border px-3 py-2.5 text-sm outline-none"
+                    <PickMenu
+                      label="Seats"
+                      value={String(rsvpCount)}
+                      options={[1, 2, 3, 4, 5, 6].map((n) => ({ value: String(n), label: `${n} ${n === 1 ? "seat" : "seats"}` }))}
+                      onChange={(v) => setRsvpCount(Number(v))}
+                      className="mt-1 w-full rounded-xl border px-3 py-2.5 text-sm"
                       style={{ borderColor: palette.border }}
-                    >
-                      {[1, 2, 3, 4, 5, 6].map((n) => (
-                        <option key={n} value={n}>
-                          {n} {n === 1 ? "Seat" : "Seats"}
-                        </option>
-                      ))}
-                    </select>
+                    />
                   </div>
                   <div>
                     <label className="text-sm font-semibold">Guest Group</label>
-                    <select
+                    <PickMenu
+                      label="Guest group"
                       value={rsvpSide}
-                      onChange={(e) => setRsvpSide(e.target.value)}
-                      className="mt-1 w-full rounded-xl border px-3 py-2.5 text-sm outline-none"
+                      options={guestGroups.map((g) => ({ value: g, label: g }))}
+                      onChange={setRsvpSide}
+                      className="mt-1 w-full rounded-xl border px-3 py-2.5 text-sm"
                       style={{ borderColor: palette.border }}
-                    >
-                      {guestGroups.map((grp) => (
-                        <option key={grp} value={grp}>
-                          {grp}
-                        </option>
-                      ))}
-                    </select>
+                    />
                   </div>
                 </div>
 
@@ -2128,18 +2176,14 @@ export function PublicEventSite({
               <div className="grid grid-cols-3 gap-2">
                 <div className="col-span-2">
                   <label className="text-sm font-bold">Option / Size</label>
-                  <select
+                  <PickMenu
+                    label="Option or size"
                     value={outfitSize}
-                    onChange={(e) => setOutfitSize(e.target.value)}
+                    options={selectedOutfit.availableSizes.map((z) => ({ value: z, label: z }))}
+                    onChange={setOutfitSize}
                     className="mt-1 w-full rounded-xl border px-3 py-2.5 text-sm font-semibold"
                     style={{ borderColor: palette.border }}
-                  >
-                    {selectedOutfit.availableSizes.map((s) => (
-                      <option key={s} value={s}>
-                        {s}
-                      </option>
-                    ))}
-                  </select>
+                  />
                 </div>
                 <div>
                   <label className="text-sm font-bold">Qty</label>

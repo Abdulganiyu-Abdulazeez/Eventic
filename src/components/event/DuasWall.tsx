@@ -2,9 +2,10 @@
 
 import { useEffect, useMemo, useState } from "react";
 import type { EventRecord, GuestDua } from "@/lib/types";
-import { ARABIC_FONT_HREF, WALL_COPY, type ResolvedDesign } from "@/lib/event-design";
+import { ARABIC_FONT_HREF, readyPrayers, WALL_COPY, type ResolvedDesign } from "@/lib/event-design";
 import { LiquidHeart, ProgressButton, SquashToggle } from "@/components/motion/kit";
 import { Heading } from "./Heading";
+import { Recite } from "./Recite";
 
 const ARABIC = /[\u0600-\u06FF]/;
 
@@ -14,6 +15,9 @@ export function DuasWall({
   duas,
   wishes,
   onDuas,
+  recitations,
+  onRecited,
+  practice,
   notify,
 }: {
   event: EventRecord;
@@ -22,9 +26,13 @@ export function DuasWall({
   /** Messages that came with cash gifts. */
   wishes: Array<{ id: string; author: string; message: string }>;
   onDuas: (next: GuestDua[]) => void;
+  recitations: Record<string, number>;
+  onRecited: (id: string, total: number) => void;
+  practice?: boolean;
   notify: (msg: string) => void;
 }) {
   const copy = WALL_COPY[design.wallWord];
+  const ready = useMemo(() => readyPrayers(design, event.eventType), [design, event.eventType]);
   const [name, setName] = useState("");
   const [message, setMessage] = useState("");
   const [anon, setAnon] = useState(false);
@@ -107,7 +115,7 @@ export function DuasWall({
   }
 
   const hasArabic =
-    design.prayers.some((p) => ARABIC.test(p.original || p.text)) ||
+    ready.some((p) => ARABIC.test(p.original || p.text)) ||
     cards.some((c) => ARABIC.test(c.message));
 
   return (
@@ -116,29 +124,22 @@ export function DuasWall({
       <div className="ev-wrap">
         <Heading>{`${copy.title} for ${event.celebrantNames}`}</Heading>
 
-        {design.prayers.length > 0 && (
-          <div className="ev-prayers">
-            {design.prayers.map((p) => (
-              <blockquote key={p.id} data-reveal>
-                {p.original && (
-                  <p
-                    className="ev-prayer-original"
-                    {...(ARABIC.test(p.original) ? { lang: "ar", dir: "rtl" } : {})}
-                  >
-                    {p.original}
-                  </p>
-                )}
-                {p.text && <p className="ev-prayer-text">{p.text}</p>}
-                {p.source && <cite>{p.source}</cite>}
-              </blockquote>
-            ))}
-          </div>
+        {ready.length > 0 && (
+          <Recite
+            key={ready.map((p) => p.id).join()}
+            slug={event.slug}
+            word={design.wallWord}
+            prayers={ready}
+            totals={recitations}
+            onTotal={onRecited}
+            practice={practice}
+          />
         )}
 
         {design.enableDuas && (
           <form onSubmit={submit} className="ev-dua-form ev-panel" data-reveal>
             <label className="ev-field">
-              <span>{`Write a ${copy.one}`}</span>
+              <span>{`Write your own ${copy.one}`}</span>
               <textarea
                 required
                 rows={3}

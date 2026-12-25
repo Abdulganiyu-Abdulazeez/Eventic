@@ -42,7 +42,7 @@ import {
 } from "@/lib/types";
 import { formatDiscountLabel, formatDiscountScope } from "@/lib/discounts";
 import { deriveEventPalette, paletteVars } from "@/lib/theme-engine";
-import { CountUp, HoldToConfirm, ProgressButton, SearchExpand, SquashToggle, TabPills } from "@/components/motion/kit";
+import { CountUp, HoldToConfirm, PickMenu, ProgressButton, SearchExpand, SquashToggle, TabPills } from "@/components/motion/kit";
 import "@/components/dashboard/dashboard.css";
 import { uploadFile } from "@/lib/upload-client";
 import { MAX_AUDIO_MB } from "@/lib/upload-rules";
@@ -752,27 +752,27 @@ export function AdminConsoleClient({
                     placeholder="City"
                     className="rounded-xl border border-[var(--ui-line)] px-3.5 py-2.5 text-sm"
                   />
-                  <select
+                  <PickMenu
+                    label="Event type"
                     value={newHostType}
-                    onChange={(e) => setNewHostType(e.target.value as EventType)}
-                    className="rounded-xl border border-[var(--ui-line)] px-3.5 py-2.5 text-sm"
-                  >
-                    <option value="wedding">Wedding</option>
-                    <option value="birthday">Birthday</option>
-                    <option value="graduation">Graduation</option>
-                    <option value="anniversary">Anniversary</option>
-                    <option value="naming">Naming</option>
-                    <option value="other">Other</option>
-                  </select>
-                  <select
+                    options={["wedding", "birthday", "graduation", "anniversary", "naming", "other"].map((t) => ({
+                      value: t,
+                      label: t[0].toUpperCase() + t.slice(1),
+                    }))}
+                    onChange={(v) => setNewHostType(v as EventType)}
+                    className="w-full rounded-xl border border-[var(--ui-line)] px-3.5 py-2.5 text-sm"
+                  />
+                  <PickMenu
+                    label="Plan"
                     value={newHostPlan}
-                    onChange={(e) => setNewHostPlan(e.target.value as PlanTier)}
-                    className="rounded-xl border border-[var(--ui-line)] px-3.5 py-2.5 text-sm"
-                  >
-                    <option value="celebration">Basic Plan (₦20k)</option>
-                    <option value="royal">Popular Plan (₦30k)</option>
-                    <option value="grand">Grand Plan (₦50k)</option>
-                  </select>
+                    options={[
+                      { value: "celebration", label: "Basic Plan (₦20k)" },
+                      { value: "royal", label: "Popular Plan (₦30k)" },
+                      { value: "grand", label: "Grand Plan (₦50k)" },
+                    ]}
+                    onChange={(v) => setNewHostPlan(v as PlanTier)}
+                    className="w-full rounded-xl border border-[var(--ui-line)] px-3.5 py-2.5 text-sm"
+                  />
                   <input
                     value={newHostNotes}
                     onChange={(e) => setNewHostNotes(e.target.value)}
@@ -1409,17 +1409,13 @@ Delete
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-[13px] font-semibold">Category</label>
-                  <select
+                  <PickMenu
+                    label="Category"
                     value={musicCategory}
-                    onChange={(e) => setMusicCategory(e.target.value)}
-                    className="mt-1.5 w-full rounded-xl border border-[var(--ui-line)] bg-[var(--ui-panel)] px-3.5 py-2.5 text-sm outline-none focus:border-[var(--ui-ink)]"
-                  >
-                    {MUSIC_CATEGORIES.map((cat) => (
-                      <option key={cat} value={cat}>
-                        {cat}
-                      </option>
-                    ))}
-                  </select>
+                    options={MUSIC_CATEGORIES.map((cat) => ({ value: cat, label: cat }))}
+                    onChange={setMusicCategory}
+                    className="mt-1.5 w-full rounded-xl border border-[var(--ui-line)] bg-[var(--ui-panel)] px-3.5 py-2.5 text-sm"
+                  />
                 </div>
                 <div>
                   <label className="block text-[13px] font-semibold">

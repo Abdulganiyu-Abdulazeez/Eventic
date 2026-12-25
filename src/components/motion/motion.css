@@ -225,6 +225,35 @@
   background: color-mix(in srgb, var(--ui-accent, #af390a) 18%, transparent);
   outline: none;
 }
+/* Pick one from a list */
+.mk-pick { display: flex; align-items: center; justify-content: space-between; gap: 0.7rem; min-height: 44px; text-align: left; cursor: pointer; }
+.mk-pick-now { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mk-pick-now i { font-style: normal; opacity: 0.7; }
+.mk-pick-chev { width: 1.05em; height: 1.05em; flex: none; opacity: 0.75; transition: transform 200ms var(--ease-out); }
+.mk-pick[aria-expanded="true"] .mk-pick-chev { transform: rotate(180deg); }
+.mk-pick:focus-visible { outline: 2px solid var(--ui-accent, #af390a); outline-offset: 2px; }
+.mk-pick-menu { position: fixed; inset: auto; margin: 0; min-width: 0; overflow-y: auto; overscroll-behavior: contain; }
+.mk-pick-menu [role="option"] {
+  display: flex;
+  width: 100%;
+  min-height: 44px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 13px;
+  border-radius: 14px;
+  text-align: left;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.mk-pick-menu [role="option"]:focus { background: color-mix(in srgb, var(--ui-accent, #af390a) 20%, transparent); outline: none; }
+.mk-pick-menu [role="option"][aria-selected="true"] { color: var(--ui-accent, #af390a); }
+.mk-pick-menu [role="option"] svg { width: 17px; height: 17px; flex: none; }
+.mk-pick-menu .mk-pick-search { position: sticky; top: 0; z-index: 1; width: 100%; margin-bottom: 6px; padding: 10px 13px; border: 1px solid var(--ui-line); border-radius: 14px; background: var(--ui-deep, #fff); color: inherit; font-size: 16px; outline: none; }
+.mk-pick-menu .mk-pick-search:focus { border-color: var(--ui-accent, #af390a); }
+.mk-pick-none { padding: 12px 13px; font-size: 14px; color: var(--ui-muted); }
+
 .mk-dialog-veil {
   background: color-mix(in srgb, var(--ui-deep, #1a0b05) 78%, transparent);
   transition: opacity 220ms ease;
@@ -294,6 +323,7 @@
 @media (prefers-reduced-motion: reduce) {
   .mk-tabs[data-ready="true"] .mk-tabs-over, .mk-search, .mk-search .mk-search-icon, .mk-dialog { transition: none; }
   .mk-menu { transition: opacity 150ms ease; transform: none !important; }
+  .mk-pick-chev { transition: none; }
   .mk-skel[data-state="hand"] { animation-duration: 1ms; }
   .mk-skel > .mk-skel-ghost::after { animation: none; }
   .mk-press:active, .mk-prog:active, .mk-hold:active { transform: none; }

@@ -11,7 +11,7 @@ import {
   type CSSProperties,
   type ReactNode,
 } from "react";
-import { Search, X } from "lucide-react";
+import { Check, ChevronDown, Search, X } from "lucide-react";
 import "./motion.css";
 
 export const prefersReduced = () =>
@@ -605,6 +605,206 @@ export function OriginMenu({
         </div>
       )}
     </div>
+  );
+}
+
+export interface PickOption {
+  value: string;
+  label: string;
+}
+
+/**
+ * Pick one from a list. It grows out of its own button, opens whichever way has room, sits above
+ * dialogs, and works by mouse, touch and keyboard. Long lists get a search box.
+ */
+export function PickMenu({
+  value,
+  options,
+  onChange,
+  label,
+  prefix,
+  className = "",
+  style,
+}: {
+  value: string;
+  options: PickOption[];
+  onChange: (value: string) => void;
+  /** What is being picked, for screen readers */
+  label: string;
+  /** Quiet word before the current pick, such as "Sort by" */
+  prefix?: string;
+  className?: string;
+  style?: CSSProperties;
+}) {
+  const [open, setOpen] = useState(false);
+  const [closing, setClosing] = useState(false);
+  const [query, setQuery] = useState("");
+  const btn = useRef<HTMLButtonElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
+  const typed = useRef({ text: "", at: 0 });
+  const id = useId();
+  const searchable = options.length > 10;
+  const current = options.find((o) => o.value === value) ?? options[0];
+  const q = query.trim().toLowerCase();
+  const shown = q ? options.filter((o) => o.label.toLowerCase().includes(q)) : options;
+
+  const items = () => [...(menu.current?.querySelectorAll<HTMLElement>('[role="option"]') ?? [])];
+
+  const close = useCallback((refocus = true) => {
+    setClosing(true);
+    if (refocus) btn.current?.focus({ preventScroll: true });
+    setTimeout(() => {
+      setOpen(false);
+      setClosing(false);
+      setQuery("");
+    }, 120);
+  }, []);
+
+  useIsoLayoutEffect(() => {
+    const el = menu.current;
+    const b = btn.current;
+    if (!open || !el || !b) return;
+    // The top layer keeps the menu clear of dialogs and cropped cards
+    el.showPopover?.();
+    const place = () => {
+      const r = b.getBoundingClientRect();
+      const gap = 8;
+      const below = window.innerHeight - r.bottom - gap * 2;
+      const above = r.top - gap * 2;
+      const up = below < Math.min(el.scrollHeight, 260) && above > below;
+      const width = Math.min(Math.max(r.width, 200), window.innerWidth - 24);
+      const left = Math.max(12, Math.min(r.left, window.innerWidth - width - 12));
+      el.style.width = `${width}px`;
+      el.style.left = `${left}px`;
+      el.style.top = up ? "auto" : `${r.bottom + gap}px`;
+      el.style.bottom = up ? `${window.innerHeight - r.top + gap}px` : "auto";
+      el.style.maxHeight = `${Math.min(340, Math.max(140, up ? above : below))}px`;
+      el.style.transformOrigin = `${r.left + r.width / 2 - left}px ${up ? "100%" : "0"}`;
+    };
+    place();
+    const picked = el.querySelector<HTMLElement>('[aria-selected="true"]') ?? items()[0];
+    const search = el.querySelector<HTMLElement>("input");
+    // On a phone, focusing the search box would throw the keyboard over the list
+    const first = search && window.matchMedia("(pointer: fine)").matches ? search : picked;
+    first?.focus({ preventScroll: true });
+    if (picked) el.scrollTop = picked.offsetTop - el.clientHeight / 2;
+    const down = (e: PointerEvent) => {
+      const t = e.target as Node;
+      if (!el.contains(t) && !b.contains(t)) close(false);
+    };
+    const moved = (e: Event) => {
+      if (!el.contains(e.target as Node)) place();
+    };
+    document.addEventListener("pointerdown", down);
+    window.addEventListener("scroll", moved, { capture: true, passive: true });
+    window.addEventListener("resize", place);
+    return () => {
+      document.removeEventListener("pointerdown", down);
+      window.removeEventListener("scroll", moved, { capture: true });
+      window.removeEventListener("resize", place);
+    };
+  }, [open, close]);
+
+  function pick(v: string) {
+    close();
+    if (v !== value) onChange(v);
+  }
+
+  function onMenuKey(e: React.KeyboardEvent) {
+    const inSearch = (e.target as HTMLElement).tagName === "INPUT";
+    if (e.key === "Escape") {
+      // A dialog behind the menu listens on the same document, and must stay open
+      e.nativeEvent.stopImmediatePropagation();
+      close();
+      return;
+    }
+    if (e.key === "Tab") return close();
+    const all = items();
+    const i = all.indexOf(document.activeElement as HTMLElement);
+    if (inSearch && e.key === "Enter") {
+      e.preventDefault();
+      if (shown[0]) pick(shown[0].value);
+      return;
+    }
+    const to =
+      e.key === "ArrowDown"
+        ? (i + 1) % all.length
+        : e.key === "ArrowUp"
+          ? (i <= 0 ? all.length : i) - 1
+          : !inSearch && e.key === "Home"
+            ? 0
+            : !inSearch && e.key === "End"
+              ? all.length - 1
+              : -1;
+    if (to >= 0) {
+      e.preventDefault();
+      all[to]?.focus();
+      return;
+    }
+    // Typing letters jumps to the first match, as a normal selector does
+    if (!inSearch && e.key.length === 1 && e.key !== " " && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      const now = Date.now();
+      typed.current = { text: (now - typed.current.at < 700 ? typed.current.text : "") + e.key.toLowerCase(), at: now };
+      all.find((n) => n.textContent?.toLowerCase().startsWith(typed.current.text))?.focus();
+    }
+  }
+
+  return (
+    <>
+      <button
+        ref={btn}
+        type="button"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-controls={open ? id : undefined}
+        aria-label={`${label}: ${current?.label ?? ""}`}
+        className={`mk-pick mk-press ${className}`}
+        style={style}
+        onClick={() => (open ? close(false) : setOpen(true))}
+        onKeyDown={(e) => {
+          if (!open && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+            e.preventDefault();
+            setOpen(true);
+          }
+        }}
+      >
+        <span className="mk-pick-now">
+          {prefix && <i>{prefix} </i>}
+          {current?.label}
+        </span>
+        <ChevronDown className="mk-pick-chev" aria-hidden="true" />
+      </button>
+      {open && (
+        <div ref={menu} popover="manual" data-closing={closing} className="mk-menu mk-pick-menu" onKeyDown={onMenuKey}>
+          {searchable && (
+            <input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search"
+              aria-label={`Search ${label.toLowerCase()}`}
+              className="mk-pick-search"
+            />
+          )}
+          <div id={id} role="listbox" aria-label={label}>
+            {shown.map((o) => (
+              <button
+                key={o.value}
+                type="button"
+                role="option"
+                tabIndex={-1}
+                aria-selected={o.value === value}
+                onPointerMove={(e) => e.pointerType === "mouse" && e.currentTarget.focus({ preventScroll: true })}
+                onClick={() => pick(o.value)}
+              >
+                {o.label}
+                {o.value === value && <Check aria-hidden="true" />}
+              </button>
+            ))}
+          </div>
+          {shown.length === 0 && <p className="mk-pick-none">Nothing matches. Try fewer letters.</p>}
+        </div>
+      )}
+    </>
   );
 }
 

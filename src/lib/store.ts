@@ -2,7 +2,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import crypto from "node:crypto";
 import { createSeedDatabase, type SeedDatabaseShape } from "./seed-data";
-import { normalizeHex } from "./theme-engine";
+import { colourName, normalizeHex } from "./theme-engine";
 import {
   generateVerificationCode,
   hashPassword,
@@ -11,6 +11,7 @@ import {
 import { isSupabaseDatabaseConfigured } from "./supabase/admin";
 import {
   sbAddDua,
+  sbAddRecitations,
   sbAddEventCoordinator,
   sbAddOrPromoteAdmin,
   sbAddOutfitItem,
@@ -818,18 +819,19 @@ export async function createEvent(input: {
     colorSwatches: [
       {
         label: input.eventType === "wedding" ? "Bride's Family" : "Primary Colour",
-        colorName: input.primaryColorName?.trim() || primaryColor,
+        colorName: input.primaryColorName?.trim() || colourName(primaryColor),
         hex: primaryColor,
       },
       {
         label: input.eventType === "wedding" ? "Groom's Family" : "Second Colour",
-        colorName: input.secondaryColorName?.trim() || secondaryColor,
+        colorName: input.secondaryColorName?.trim() || colourName(secondaryColor),
         hex: secondaryColor,
       },
     ],
     prayerOrQuote: {
       eyebrow: "Welcome",
-      text: "Thank you for joining us to mark this day.",
+      // Empty: the page speaks for itself before, on and after the day
+      text: "",
       source: input.celebrantNames.trim(),
     },
     bankDetails: input.bankDetails || {
@@ -1087,6 +1089,18 @@ export async function addDua(
   bundle.duas = [dua, ...(bundle.duas ?? [])];
   await writeLocalDb(db);
   return dua;
+}
+
+/** Returns the new total, or null when it could not be counted. */
+export async function addRecitations(slug: string, prayerId: string, times: number): Promise<number | null> {
+  if (isSupabaseDatabaseConfigured()) return sbAddRecitations(slug, prayerId, times);
+  const db = await readLocalDb();
+  const bundle = db.events.find((b) => b.event.slug.toLowerCase() === slug.toLowerCase());
+  if (!bundle) return null;
+  const total = (bundle.recitations?.[prayerId] ?? 0) + times;
+  bundle.recitations = { ...bundle.recitations, [prayerId]: total };
+  await writeLocalDb(db);
+  return total;
 }
 
 export async function updateDua(

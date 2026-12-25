@@ -1,4 +1,5 @@
 import type { EventRecord, EventType, FullEventBundle } from "./types";
+import { parseMoment, type Moment } from "./event-moment";
 import { PRAYER_PRESETS, type EventDesign, type Tradition } from "./event-design";
 
 export interface Look {
@@ -17,7 +18,7 @@ export interface Look {
 
 /** The celebrations the landing page plays. They dress the two demo events and are never saved. */
 export const LOOKS: Look[] = [
-  { name: "Burnt orange and champagne", a: "#AF390A", b: "#C8A044", who: "Amara & Tunde", type: "wedding", faith: "mixed", demo: "amara-and-tunde-2026", subtitle: "Traditional Engagement & Wedding Reception", hashtag: "#AMATUNDE27", quote: "Thank you for making the trip, praying with us, and sharing this Saturday with our families." },
+  { name: "Burnt orange and champagne", a: "#AF390A", b: "#C8A044", who: "Amara & Tunde", type: "wedding", faith: "mixed", demo: "amara-and-tunde-2026", subtitle: "Traditional Engagement & Wedding Reception", hashtag: "#AMATUNDE27", quote: "Two families are becoming one, and we want you in the room when it happens." },
   { name: "Emerald and gold", a: "#0B6B4F", b: "#E0B354", who: "Halima & Yusuf", type: "wedding", faith: "muslim", demo: "amara-and-tunde-2026", subtitle: "Nikkah & Walimah", hashtag: "#HALIYU27", quote: "Your duas are the first gift we are asking for. Come and eat with us." },
   { name: "Wine and blush", a: "#8E2448", b: "#E3A6A1", who: "Zainab at 30", type: "birthday", faith: "muslim", demo: "zainab-at-30", subtitle: "Birthday Dinner & Dancing", hashtag: "#ZEEAT30", quote: "Thirty years, and every one of you is in the story. Come and dance." },
   { name: "Royal blue and silver", a: "#1F3FA8", b: "#C9D3E6", who: "Dr. Ifeanyi", type: "graduation", faith: "christian", demo: "zainab-at-30", subtitle: "Graduation Thanksgiving & Lunch", hashtag: "#DRIFEANYI", quote: "The books are closed for now. Thank you for every prayer and every transport fare." },
@@ -73,6 +74,8 @@ export interface Preview {
   template?: string;
   faith?: string;
   look?: number;
+  /** Lets hosts see the page as it will be on the day, or after it. */
+  when?: Moment;
   /** Playing inside the landing page: no sound, no focus, a guest who taps and scrolls. */
   embed?: boolean;
 }
@@ -80,5 +83,5 @@ export interface Preview {
 export async function readPreview(searchParams: Promise<Record<string, string | string[] | undefined>>): Promise<Preview> {
   const q = await searchParams;
   const one = (k: string) => (typeof q[k] === "string" ? (q[k] as string) : undefined);
-  return { template: one("template"), faith: one("faith"), look: parseLook(one("look")), embed: one("embed") === "1" };
+  return { template: one("template"), faith: one("faith"), look: parseLook(one("look")), when: parseMoment(one("when")), embed: one("embed") === "1" };
 }

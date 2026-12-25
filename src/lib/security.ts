@@ -93,6 +93,7 @@ export function toPublicEventBundle(bundle: FullEventBundle): FullEventBundle {
     duas: (bundle.duas ?? [])
       .filter((d) => !d.isHidden)
       .map((d) => ({ ...d, guestName: d.isAnonymous ? "" : d.guestName })),
+    recitations: bundle.recitations,
     pledges: [],
     outfitOrders: [],
     coordinators: undefined,

@@ -524,9 +524,9 @@ export function HostDashboardOverviewClient({
     ]
   );
 
-  // The shell wears the colours of the most recent event
+  // The shell wears the colours of the most recent event, or of the one being set up
   const latest = bundles[0]?.event;
-  const shell = deriveEventPalette(latest?.primaryColor, latest?.secondaryColor);
+  const shell = setupOpen ? palette : deriveEventPalette(latest?.primaryColor, latest?.secondaryColor);
 
   return (
     <div className="ui-deep min-h-dvh" style={paletteVars(shell) as React.CSSProperties}>
@@ -1007,13 +1007,12 @@ export function HostDashboardOverviewClient({
                     className="block text-[13px] font-bold"
                     style={{ color: palette.muted }}
                   >
-                    Your Two Event Colours
+                    Your two colours
                   </label>
                   <div className="mt-2">
                     <TwoColorPicker
                       primaryColor={primaryColor}
                       secondaryColor={secondaryColor}
-                      eventType={eventType}
                       onChange={(p, s) => {
                         setPrimaryColor(p);
                         setSecondaryColor(s);

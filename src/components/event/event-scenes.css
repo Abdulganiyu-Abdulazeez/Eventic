@@ -51,8 +51,7 @@
 /* Garden: a reply letter coming out of its envelope */
 .ev-book-garden { position: relative; max-width: 860px; margin-inline: auto; padding: clamp(2rem, 6vw, 4rem) clamp(1.4rem, 7vw, 5rem) clamp(5rem, 13vw, 8rem); background: var(--ui-ink); color: var(--ui-deep); border-radius: 10px 10px 34px 34px; gap: 1.6rem; --book-hi: var(--ui-deep); }
 .ev-book-garden::after { content: ""; position: absolute; inset: auto -1.1rem -1.4rem; height: clamp(4.6rem, 12vw, 7.4rem); background: linear-gradient(to top right, var(--ui-deep) 49.7%, transparent 50%) 0 0 / 50.1% 100% no-repeat, linear-gradient(to top left, var(--ui-deep) 49.7%, transparent 50%) 100% 0 / 50.1% 100% no-repeat; border-radius: 0 0 26px 26px; pointer-events: none; }
-.ev-book-garden .ev-book-form :is(input, select) { background: transparent; color: var(--ui-deep); border: 0; border-bottom: 1.5px solid color-mix(in srgb, var(--ui-deep) 50%, transparent); border-radius: 0; padding-inline: 0.1rem; }
-.ev-book-garden select option { color: var(--ui-ink); background: var(--ui-deep); }
+.ev-book-garden .ev-book-form :is(input, .mk-pick) { background: transparent; color: var(--ui-deep); border: 0; border-bottom: 1.5px solid color-mix(in srgb, var(--ui-deep) 50%, transparent); border-radius: 0; padding-inline: 0.1rem; }
 .ev-book-garden ::placeholder { color: color-mix(in srgb, var(--ui-deep) 62%, transparent); }
 .ev-book-garden .ev-btn { background: var(--ui-deep); color: var(--ui-ink); }
 

@@ -168,7 +168,16 @@ export const WALL_COPY: Record<
   blessings: { title: "Blessings", one: "blessing", many: "blessings", tap: "Amen" },
 };
 
-export interface PrayerPreset extends PrayerItem {
+/** A prayer guests can pick, read and count. */
+export interface ReadyPrayer extends PrayerItem {
+  title: string;
+  /** How to say the original, in English letters. */
+  say?: string;
+}
+
+export interface PrayerPreset extends ReadyPrayer {
+  /** A reminder rather than a prayer: hosts can choose it, but it is never added for them. */
+  verse?: boolean;
   tradition: "Muslim" | "Christian";
   occasions: EventType[] | "any";
 }
@@ -176,14 +185,60 @@ export interface PrayerPreset extends PrayerItem {
 export const PRAYER_PRESETS: PrayerPreset[] = [
   {
     id: "barakallah",
+    title: "For blessing",
+    say: "Barakallahu laka, wa baraka 'alayka, wa jama'a baynakuma fi khayr",
     tradition: "Muslim",
     occasions: ["wedding", "anniversary"],
     original: "بَارَكَ اللَّهُ لَكَ، وَبَارَكَ عَلَيْكَ، وَجَمَعَ بَيْنَكُمَا فِي خَيْرٍ",
     text: "May Allah bless you, shower His blessings upon you, and join you together in goodness.",
     source: "Sunan Abi Dawud 2130",
   },
+  // Islamic weddings get five duas the Prophet himself made, each checked against its hadith
+  {
+    id: "muslim-2042",
+    title: "For the hosts",
+    say: "Allahumma barik lahum fi ma razaqtahum, waghfir lahum warhamhum",
+    tradition: "Muslim",
+    occasions: ["wedding"],
+    original: "اللَّهُمَّ بَارِكْ لَهُمْ فِي مَا رَزَقْتَهُمْ، وَاغْفِرْ لَهُمْ، وَارْحَمْهُمْ",
+    text: "O Allah, bless them in what You have provided for them, forgive them and have mercy on them.",
+    source: "Sahih Muslim 2042",
+  },
+  {
+    id: "muslim-2721",
+    title: "For guidance and enough",
+    say: "Allahumma inni as'alukal-huda wat-tuqa wal-'afafa wal-ghina",
+    tradition: "Muslim",
+    occasions: ["wedding"],
+    original: "اللَّهُمَّ إِنِّي أَسْأَلُكَ الْهُدَى وَالتُّقَى وَالْعَفَافَ وَالْغِنَى",
+    text: "O Allah, I ask You for guidance, for piety, for purity, and for enough that I need no one but You.",
+    source: "Sahih Muslim 2721",
+  },
+  {
+    id: "muslim-2655",
+    title: "For hearts that obey Allah",
+    say: "Allahumma musarrifal-qulubi sarrif qulubana 'ala ta'atik",
+    tradition: "Muslim",
+    occasions: ["wedding"],
+    original: "اللَّهُمَّ مُصَرِّفَ الْقُلُوبِ صَرِّفْ قُلُوبَنَا عَلَى طَاعَتِكَ",
+    text: "O Allah, Turner of hearts, turn our hearts to obeying You.",
+    source: "Sahih Muslim 2655",
+  },
+  {
+    id: "bukhari-4522",
+    title: "For good in both worlds",
+    say: "Allahumma Rabbana atina fid-dunya hasanatan wa fil-akhirati hasanatan wa qina 'adhaban-nar",
+    tradition: "Muslim",
+    occasions: ["wedding"],
+    original:
+      "اللَّهُمَّ رَبَّنَا آتِنَا فِي الدُّنْيَا حَسَنَةً، وَفِي الْآخِرَةِ حَسَنَةً، وَقِنَا عَذَابَ النَّارِ",
+    text: "O Allah, our Lord, give us good in this world and good in the Hereafter, and protect us from the punishment of the Fire.",
+    source: "Sahih al-Bukhari 4522",
+  },
   {
     id: "quran-25-74",
+    title: "For a happy family",
+    say: "Rabbana hab lana min azwajina wa dhurriyyatina qurrata a'yun, waj'alna lil-muttaqina imama",
     tradition: "Muslim",
     occasions: ["wedding", "anniversary", "naming"],
     original:
@@ -193,6 +248,9 @@ export const PRAYER_PRESETS: PrayerPreset[] = [
   },
   {
     id: "quran-30-21",
+    title: "Love and mercy",
+    say: "Wa ja'ala baynakum mawaddatan wa rahmah",
+    verse: true,
     tradition: "Muslim",
     occasions: ["wedding", "anniversary"],
     original: "وَجَعَلَ بَيْنَكُم مَّوَدَّةً وَرَحْمَةً",
@@ -201,6 +259,8 @@ export const PRAYER_PRESETS: PrayerPreset[] = [
   },
   {
     id: "quran-14-40",
+    title: "For children who pray",
+    say: "Rabbij'alni muqimas-salati wa min dhurriyyati, Rabbana wa taqabbal du'a",
     tradition: "Muslim",
     occasions: ["naming"],
     original:
@@ -210,6 +270,8 @@ export const PRAYER_PRESETS: PrayerPreset[] = [
   },
   {
     id: "quran-20-114",
+    title: "For knowledge",
+    say: "Rabbi zidni 'ilma",
     tradition: "Muslim",
     occasions: ["graduation"],
     original: "رَّبِّ زِدْنِي عِلْمًا",
@@ -218,6 +280,8 @@ export const PRAYER_PRESETS: PrayerPreset[] = [
   },
   {
     id: "quran-2-201",
+    title: "For good in both worlds",
+    say: "Rabbana atina fid-dunya hasanatan wa fil-akhirati hasanatan wa qina 'adhaban-nar",
     tradition: "Muslim",
     occasions: "any",
     original:
@@ -227,6 +291,7 @@ export const PRAYER_PRESETS: PrayerPreset[] = [
   },
   {
     id: "numbers-6",
+    title: "The blessing",
     tradition: "Christian",
     occasions: "any",
     text: "The LORD bless thee, and keep thee: The LORD make his face shine upon thee, and be gracious unto thee.",
@@ -234,6 +299,8 @@ export const PRAYER_PRESETS: PrayerPreset[] = [
   },
   {
     id: "colossians-3",
+    title: "Love above all",
+    verse: true,
     tradition: "Christian",
     occasions: ["wedding", "anniversary"],
     text: "And above all these things put on charity, which is the bond of perfectness.",
@@ -241,6 +308,8 @@ export const PRAYER_PRESETS: PrayerPreset[] = [
   },
   {
     id: "psalm-127",
+    title: "Children, a gift",
+    verse: true,
     tradition: "Christian",
     occasions: ["naming"],
     text: "Lo, children are an heritage of the LORD: and the fruit of the womb is his reward.",
@@ -248,6 +317,7 @@ export const PRAYER_PRESETS: PrayerPreset[] = [
   },
   {
     id: "psalm-118",
+    title: "For today",
     tradition: "Christian",
     occasions: ["birthday", "other", "wedding"],
     text: "This is the day which the LORD hath made; we will rejoice and be glad in it.",
@@ -255,12 +325,165 @@ export const PRAYER_PRESETS: PrayerPreset[] = [
   },
   {
     id: "proverbs-16",
+    title: "For the work ahead",
+    verse: true,
     tradition: "Christian",
     occasions: ["graduation"],
     text: "Commit thy works unto the LORD, and thy thoughts shall be established.",
     source: "Proverbs 16:3",
   },
+  {
+    id: "quran-3-38",
+    title: "For good children",
+    say: "Rabbi hab li min ladunka dhurriyyatan tayyibah, innaka sami'ud-du'a",
+    tradition: "Muslim",
+    occasions: ["naming"],
+    original: "رَبِّ هَبْ لِي مِنْ لَدُنْكَ ذُرِّيَّةً طَيِّبَةً ۖ إِنَّكَ سَمِيعُ الدُّعَاءِ",
+    text: "My Lord, grant me good children from Yourself. You are the One who hears every dua.",
+    source: "Qur'an 3:38",
+  },
+  {
+    id: "quran-20-25",
+    title: "For ease",
+    say: "Rabbish-rah li sadri wa yassir li amri",
+    tradition: "Muslim",
+    occasions: ["graduation"],
+    original: "رَبِّ اشْرَحْ لِي صَدْرِي وَيَسِّرْ لِي أَمْرِي",
+    text: "My Lord, open my heart for me, and make my task easy for me.",
+    source: "Qur'an 20:25-26",
+  },
+  {
+    id: "quran-46-15",
+    title: "For a thankful heart",
+    say: "Rabbi awzi'ni an ashkura ni'matakal-lati an'amta 'alayya wa 'ala walidayya, wa an a'mala salihan tardah",
+    tradition: "Muslim",
+    occasions: ["birthday", "graduation", "anniversary", "other"],
+    original: "رَبِّ أَوْزِعْنِي أَنْ أَشْكُرَ نِعْمَتَكَ الَّتِي أَنْعَمْتَ عَلَيَّ وَعَلَىٰ وَالِدَيَّ وَأَنْ أَعْمَلَ صَالِحًا تَرْضَاهُ",
+    text: "My Lord, help me to be thankful for the favour You have given me and my parents, and to do good that pleases You.",
+    source: "Qur'an 46:15",
+  },
+  {
+    id: "quran-3-8",
+    title: "For firm hearts",
+    say: "Rabbana la tuzigh qulubana ba'da idh hadaytana wa hab lana min ladunka rahmah, innaka antal-Wahhab",
+    tradition: "Muslim",
+    occasions: "any",
+    original: "رَبَّنَا لَا تُزِغْ قُلُوبَنَا بَعْدَ إِذْ هَدَيْتَنَا وَهَبْ لَنَا مِنْ لَدُنْكَ رَحْمَةً ۚ إِنَّكَ أَنْتَ الْوَهَّابُ",
+    text: "Our Lord, do not let our hearts turn away after You have guided us, and grant us mercy from Yourself. You are the Giver.",
+    source: "Qur'an 3:8",
+  },
+  {
+    id: "quran-18-10",
+    title: "For mercy and guidance",
+    say: "Rabbana atina min ladunka rahmatan wa hayyi' lana min amrina rashada",
+    tradition: "Muslim",
+    occasions: "any",
+    original: "رَبَّنَا آتِنَا مِنْ لَدُنْكَ رَحْمَةً وَهَيِّئْ لَنَا مِنْ أَمْرِنَا رَشَدًا",
+    text: "Our Lord, grant us mercy from Yourself, and guide us well through our affair.",
+    source: "Qur'an 18:10",
+  },
+  {
+    id: "quran-14-41",
+    title: "For our parents",
+    say: "Rabbanaghfir li wa li-walidayya wa lil-mu'minina yawma yaqumul-hisab",
+    tradition: "Muslim",
+    occasions: "any",
+    original: "رَبَّنَا اغْفِرْ لِي وَلِوَالِدَيَّ وَلِلْمُؤْمِنِينَ يَوْمَ يَقُومُ الْحِسَابُ",
+    text: "Our Lord, forgive me, my parents and the believers on the Day the account is taken.",
+    source: "Qur'an 14:41",
+  },
+  {
+    id: "psalm-20",
+    title: "For your heart's desire",
+    tradition: "Christian",
+    occasions: ["graduation", "birthday"],
+    text: "Grant thee according to thine own heart, and fulfil all thy counsel.",
+    source: "Psalm 20:4",
+  },
+  {
+    id: "psalm-90",
+    title: "For the work of our hands",
+    tradition: "Christian",
+    occasions: "any",
+    text: "And let the beauty of the LORD our God be upon us: and establish thou the work of our hands upon us; yea, the work of our hands establish thou it.",
+    source: "Psalm 90:17",
+  },
+  {
+    id: "john3-1",
+    title: "For health",
+    tradition: "Christian",
+    occasions: "any",
+    text: "Beloved, I wish above all things that thou mayest prosper and be in health, even as thy soul prospereth.",
+    source: "3 John 1:2",
+  },
+  {
+    id: "romans-15",
+    title: "For joy and peace",
+    tradition: "Christian",
+    occasions: "any",
+    text: "Now the God of hope fill you with all joy and peace in believing, that ye may abound in hope, through the power of the Holy Ghost.",
+    source: "Romans 15:13",
+  },
+  {
+    id: "psalm-121",
+    title: "For protection",
+    tradition: "Christian",
+    occasions: "any",
+    text: "The LORD shall preserve thy going out and thy coming in from this time forth, and even for evermore.",
+    source: "Psalm 121:8",
+  },
 ];
+
+/** For hosts who chose no faith style. Eventic's own words, so no source is claimed. */
+const BLESSINGS: ReadyPrayer[] = [
+  { id: "bless-joy", title: "For joy", text: "May this joy grow, and never shrink." },
+  { id: "bless-home", title: "For the home", text: "May your home never lack food, laughter or good company." },
+  { id: "bless-health", title: "For good health", text: "May good health walk with you all the days of your life." },
+  { id: "bless-doors", title: "For open doors", text: "May every good door open for you at the right time." },
+  { id: "bless-people", title: "For your people", text: "May the people who love you today be beside you for many years." },
+];
+
+const READY_COUNT = 5;
+
+/**
+ * What guests find on the page to read and recite: the hosts' own choices first, then known ones
+ * for this kind of event until there are five. Closing the wall leaves only the hosts' choices.
+ */
+export function readyPrayers(design: ResolvedDesign, eventType: EventType): ReadyPrayer[] {
+  const own = design.prayers.map((p): ReadyPrayer => {
+    const known = PRAYER_PRESETS.find((x) => x.id === p.id);
+    return {
+      ...p,
+      title: known?.title || p.source || p.text.split(/\s+/).slice(0, 5).join(" ") || "From the family",
+      say: known && known.original === p.original ? known.say : undefined,
+    };
+  });
+  if (!design.enableDuas) return own;
+  const from = (faith: PrayerPreset["tradition"]) => {
+    const fits = PRAYER_PRESETS.filter((p) => p.tradition === faith && !p.verse);
+    return [
+      ...fits.filter((p) => p.occasions !== "any" && p.occasions.includes(eventType)),
+      ...fits.filter((p) => p.occasions === "any"),
+    ];
+  };
+  const muslim = from("Muslim");
+  const christian = from("Christian");
+  const pool: ReadyPrayer[] =
+    design.tradition === "mixed"
+      ? muslim.flatMap((p, i) => (christian[i] ? [p, christian[i]] : [p]))
+      : design.tradition === "christian"
+      ? christian
+      : design.tradition === "muslim" || design.wallWord === "duas"
+      ? muslim
+      : BLESSINGS;
+  const more = pool.filter((p) => !own.some((x) => x.id === p.id));
+  return [...own, ...more.slice(0, Math.max(0, READY_COUNT - own.length))];
+}
+
+/** Whether a count may be kept against this id for this event. */
+export function isKnownPrayer(event: EventRecord, id: string): boolean {
+  return [...PRAYER_PRESETS, ...BLESSINGS, ...(event.design?.prayers ?? [])].some((p) => p.id === id);
+}
 
 /** Designs for the two public demos, so they look complete without any saved design. */
 const DEMO_DESIGNS: Record<string, EventDesign> = {
